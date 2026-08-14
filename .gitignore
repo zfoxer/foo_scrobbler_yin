@@ -1,0 +1,95 @@
+# ───── macOS metadata ─────
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ───── Xcode / CLion / IDE ─────
+xcuserdata/
+*.xcworkspace
+*.xcuserstate
+.idea/
+.vscode/
+
+# ───── Build outputs ─────
+build/
+bin/
+out/
+dist/
+release/
+Debug/
+Release/
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# ───── Object & binary files ─────
+*.o
+*.obj
+*.so
+*.dll
+*.dylib
+*.a
+*.lib
+*.exp
+*.pdb
+
+# ───── Dependency / cache ─────
+*.lock
+*.log
+.cache/
+*.tmp
+
+# ───── Generated files ─────
+*.rsp
+*.generated.*
+*.ipdb
+*.iobj
+
+# ───── Local SDK paths ─────
+/foobar2000_SDK/
+/third_party/
+/vendor/
+
+# ───── Temporary tests ─────
+*.test
+*.gcda
+*.gcno
+*.gcov
+*.pytest_cache/
+
+# ───── macOS linker / debug │ profile ─────
+*.dSYM/
+*.profraw
+*.profdata
+
+# ───── Clang tooling ─────
+compile_commands.json
+
+# ───── Local user config ─────
+*.env
+local.config
+config.json
+credentials/
+secrets.*
+
+# ─────-ignore this if using build dir tracking─────
+*.xcodeproj/project.xcworkspace/
+*.xcodeproj/xcuserdata/
+
+# ───── Crash / system files ─────
+*.crash
+*.swp
+*.swo
+
+# ───── Binary plugin result (optional)─────
+# Uncomment if you don't want plugin builds committed
+# *.fb2k-component
+
+sdk/**/.DS_Store
+sdk/**/build/
+sdk/**/build_universal/
+
+src/generated/

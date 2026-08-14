@@ -1,0 +1,487 @@
+//
+//  fooscrobblersettingspage.cpp
+//  foo_scrobbler_yin
+//
+//  (c) 2026 by Konstantinos Kyriakopoulos
+//
+
+#include "fooscrobblersettingspage.h"
+
+#include "debug.h"
+#include "lastfm_settings.h"
+#include "lastfm_state.h"
+
+#include <utils/settings/settingsmanager.h>
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QTabWidget>
+#include <QTimer>
+#include <QVBoxLayout>
+
+#include <array>
+#include <cctype>
+#include <string>
+#include <vector>
+
+namespace FooScrobbler
+{
+namespace
+{
+struct ExclusionTemplate
+{
+    const char* label;
+    const char* field;
+    bool contains;
+    std::string (*getValue)();
+    void (*setValue)(const std::string&);
+};
+
+// Exclusion templates. $stricmp for an exact match, $stristr for "contains" 
+// (already case-insensitive, so no $lower is needed).
+const std::array<ExclusionTemplate, 3> kTemplates{{
+    {"Genre is:", "%genre%", false, lastfm::settings::excludedGenreTemplateValueList,
+     lastfm::settings::setExcludedGenreTemplateValueList},
+    {"Path contains:", "$if2(%path%,) $if2(%foo_scrobbler_path%,)", true,
+     lastfm::settings::excludedPathTemplateValueList, lastfm::settings::setExcludedPathTemplateValueList},
+    {"Comment contains:", "%comment%", true, lastfm::settings::excludedCommentTemplateValueList,
+     lastfm::settings::setExcludedCommentTemplateValueList},
+}};
+
+std::string trimCopy(const std::string& in)
+{
+    std::size_t b{0};
+    while (b < in.size() && std::isspace(static_cast<unsigned char>(in[b])))
+    {
+        ++b;
+    }
+
+    std::size_t e{in.size()};
+    while (e > b && std::isspace(static_cast<unsigned char>(in[e - 1])))
+    {
+        --e;
+    }
+
+    return (e > b) ? in.substr(b, e - b) : std::string{};
+}
+
+// FooScript string literals are double-quoted.
+std::string scriptLiteral(const std::string& value)
+{
+    std::string out{"\""};
+    for (const char c : value)
+    {
+        if (c == '"' || c == '\\')
+        {
+            out.push_back('\\');
+        }
+        out.push_back(c);
+    }
+    out += "\"";
+    return out;
+}
+
+std::string makeTemplateExpression(const ExclusionTemplate& t, const std::string& rawValues)
+{
+    std::vector<std::string> conditions;
+    std::size_t start{0};
+    while (start <= rawValues.size())
+    {
+        std::size_t end = rawValues.find(';', start);
+        if (end == std::string::npos)
+        {
+            end = rawValues.size();
+        }
+
+        const std::string value = trimCopy(rawValues.substr(start, end - start));
+        if (!value.empty())
+        {
+            conditions.push_back(t.contains ? "$stristr(" + std::string{t.field} + "," + scriptLiteral(value) + ")"
+                                            : "$stricmp(" + std::string{t.field} + "," + scriptLiteral(value) + ")");
+        }
+
+        start = end + 1;
+    }
+
+    if (conditions.empty())
+    {
+        return {};
+    }
+
+    std::string predicate = conditions.front();
+    if (conditions.size() > 1)
+    {
+        predicate = "$or(";
+        for (std::size_t i{0}; i < conditions.size(); ++i)
+        {
+            predicate += (i ? "," : "") + conditions[i];
+        }
+        predicate += ")";
+    }
+
+    return "$if(" + predicate + ",1,)";
+}
+
+bool hasTemplateExpr(const std::string& text, const std::string& expr)
+{
+    return !expr.empty() && text.find(expr) != std::string::npos;
+}
+
+std::string removeTemplateExpr(std::string text, const std::string& expr)
+{
+    if (expr.empty())
+    {
+        return text;
+    }
+
+    for (std::size_t pos = text.find(expr); pos != std::string::npos; pos = text.find(expr, pos))
+    {
+        text.erase(pos, expr.size());
+        if (pos < text.size() && text[pos] == ' ')
+        {
+            text.erase(pos, 1);
+        }
+        else if (pos > 0 && text[pos - 1] == ' ')
+        {
+            text.erase(pos - 1, 1);
+        }
+    }
+    return trimCopy(text);
+}
+
+std::string appendTemplateExpr(std::string text, const std::string& expr)
+{
+    if (expr.empty() || hasTemplateExpr(text, expr))
+    {
+        return text;
+    }
+    text = trimCopy(text);
+    text += text.empty() ? expr : " " + expr;
+    return text;
+}
+
+QLabel* makeHeader(const QString& text, QWidget* parent)
+{
+    auto* header = new QLabel(text, parent);
+    QFont font = header->font();
+    font.setBold(true);
+    header->setFont(font);
+    return header;
+}
+
+QString toQt(const std::string& value)
+{
+    return QString::fromStdString(value);
+}
+} // namespace
+
+class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
+{
+    Q_OBJECT
+
+  public:
+    FooScrobblerSettingsPageWidget();
+
+    void load() override;
+    void apply() override;
+    void reset() override;
+
+  private:
+    QWidget* createGeneralTab();
+    QWidget* createScrobblingTab();
+    QWidget* createTagsTab();
+    QWidget* createExclusionsTab();
+
+    void refreshAuthStatus();
+    void refreshTemplateCheckboxStates();
+    void refreshDynamicSourcesEnabledState();
+    void applyTemplate(std::size_t index);
+
+    // General
+    QComboBox* m_consoleLevel;
+    QCheckBox* m_showPlaybackMenu;
+    QLabel* m_authStatus;
+    QTimer* m_authTimer;
+
+    // Scrobbling
+    QCheckBox* m_disableNowPlaying;
+    QCheckBox* m_onlyLibrary;
+    QLabel* m_dynamicLabel;
+    QComboBox* m_dynamicSources;
+
+    // Tags
+    QLineEdit* m_artistTf;
+    QLineEdit* m_albumArtistTf;
+    QLineEdit* m_titleTf;
+    QLineEdit* m_albumTf;
+    QLineEdit* m_mbidTf;
+    QCheckBox* m_treatVariousArtists;
+
+    // Exclusions
+    QLineEdit* m_excludeArtists;
+    QLineEdit* m_excludeTitles;
+    QLineEdit* m_excludeAlbums;
+    QLineEdit* m_excludeTf;
+    std::array<QCheckBox*, 3> m_templateChecks{};
+    std::array<QLineEdit*, 3> m_templateFields{};
+};
+
+FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
+    : m_consoleLevel{new QComboBox(this)},
+      m_showPlaybackMenu{new QCheckBox(tr("Show Last.fm in the Playback menu"), this)}, m_authStatus{new QLabel(this)},
+      m_authTimer{new QTimer(this)}, m_disableNowPlaying{new QCheckBox(tr("Disable Now Playing notifications"), this)},
+      m_onlyLibrary{new QCheckBox(tr("Only scrobble from media library"), this)},
+      m_dynamicLabel{new QLabel(tr("Use:"), this)}, m_dynamicSources{new QComboBox(this)},
+      m_artistTf{new QLineEdit(this)}, m_albumArtistTf{new QLineEdit(this)}, m_titleTf{new QLineEdit(this)},
+      m_albumTf{new QLineEdit(this)}, m_mbidTf{new QLineEdit(this)},
+      m_treatVariousArtists{new QCheckBox(tr("Treat \"Various Artists\" as empty for album artist"), this)},
+      m_excludeArtists{new QLineEdit(this)}, m_excludeTitles{new QLineEdit(this)}, m_excludeAlbums{new QLineEdit(this)},
+      m_excludeTf{new QLineEdit(this)}
+{
+    auto* tabs = new QTabWidget(this);
+    tabs->addTab(createGeneralTab(), tr("General"));
+    tabs->addTab(createScrobblingTab(), tr("Scrobbling"));
+    tabs->addTab(createTagsTab(), tr("Tags"));
+    tabs->addTab(createExclusionsTab(), tr("Exclusions"));
+
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(tabs);
+
+    QObject::connect(m_onlyLibrary, &QCheckBox::toggled, this,
+                     [this](bool /*checked*/) { refreshDynamicSourcesEnabledState(); });
+
+    m_authTimer->setInterval(1000);
+    QObject::connect(m_authTimer, &QTimer::timeout, this, &FooScrobblerSettingsPageWidget::refreshAuthStatus);
+    m_authTimer->start();
+}
+
+QWidget* FooScrobblerSettingsPageWidget::createGeneralTab()
+{
+    auto* tab = new QWidget(this);
+    auto* layout = new QVBoxLayout(tab);
+
+    layout->addWidget(makeHeader(tr("Console"), tab));
+    m_consoleLevel->addItem(tr("None"));
+    m_consoleLevel->addItem(tr("Basic"));
+    m_consoleLevel->addItem(tr("Debug"));
+    auto* consoleForm = new QFormLayout();
+    consoleForm->addRow(tr("Log level:"), m_consoleLevel);
+    layout->addLayout(consoleForm);
+
+    layout->addWidget(makeHeader(tr("Playback Menu"), tab));
+    layout->addWidget(m_showPlaybackMenu);
+
+    layout->addWidget(makeHeader(tr("Authentication"), tab));
+    auto* statusForm = new QFormLayout();
+    statusForm->addRow(tr("Status:"), m_authStatus);
+    layout->addLayout(statusForm);
+
+    layout->addStretch();
+    return tab;
+}
+
+QWidget* FooScrobblerSettingsPageWidget::createScrobblingTab()
+{
+    auto* tab = new QWidget(this);
+    auto* layout = new QVBoxLayout(tab);
+
+    layout->addWidget(makeHeader(tr("Scrobbling"), tab));
+    layout->addWidget(m_disableNowPlaying);
+    layout->addWidget(m_onlyLibrary);
+
+    layout->addWidget(makeHeader(tr("Dynamic Sources"), tab));
+    m_dynamicSources->addItem(tr("No dynamic sources"));
+    m_dynamicSources->addItem(tr("Only Now Playing"));
+    m_dynamicSources->addItem(tr("Now Playing and scrobbling"));
+
+    auto* form = new QFormLayout();
+    form->addRow(m_dynamicLabel, m_dynamicSources);
+    layout->addLayout(form);
+
+    layout->addStretch();
+    return tab;
+}
+
+QWidget* FooScrobblerSettingsPageWidget::createTagsTab()
+{
+    auto* tab = new QWidget(this);
+    auto* layout = new QVBoxLayout(tab);
+
+    layout->addWidget(makeHeader(tr("Tag Formatting"), tab));
+
+    auto* form = new QFormLayout();
+    form->addRow(tr("Artist:"), m_artistTf);
+    form->addRow(tr("Album artist:"), m_albumArtistTf);
+    form->addRow(tr("Title:"), m_titleTf);
+    form->addRow(tr("Album:"), m_albumTf);
+    form->addRow(tr("MusicBrainz track ID:"), m_mbidTf);
+    layout->addLayout(form);
+
+    layout->addWidget(m_treatVariousArtists);
+    layout->addStretch();
+    return tab;
+}
+
+QWidget* FooScrobblerSettingsPageWidget::createExclusionsTab()
+{
+    auto* tab = new QWidget(this);
+    auto* layout = new QVBoxLayout(tab);
+
+    layout->addWidget(makeHeader(tr("Text or Regex"), tab));
+    auto* form = new QFormLayout();
+    form->addRow(tr("Artists:"), m_excludeArtists);
+    form->addRow(tr("Titles:"), m_excludeTitles);
+    form->addRow(tr("Albums:"), m_excludeAlbums);
+    form->addRow(tr("FooScript:"), m_excludeTf);
+    layout->addLayout(form);
+
+    layout->addWidget(makeHeader(tr("FooScript Templates"), tab));
+    auto* templateForm = new QFormLayout();
+    for (std::size_t i{0}; i < kTemplates.size(); ++i)
+    {
+        m_templateChecks[i] = new QCheckBox(tr(kTemplates[i].label), tab);
+        m_templateFields[i] = new QLineEdit(tab);
+
+        templateForm->addRow(m_templateChecks[i], m_templateFields[i]);
+
+        QObject::connect(m_templateChecks[i], &QCheckBox::toggled, this, [this, i] { applyTemplate(i); });
+        QObject::connect(m_templateFields[i], &QLineEdit::editingFinished, this, [this, i] { applyTemplate(i); });
+    }
+    layout->addLayout(templateForm);
+
+    layout->addStretch();
+    return tab;
+}
+
+void FooScrobblerSettingsPageWidget::refreshAuthStatus()
+{
+    const auto state = lastfmGetAuthState();
+    m_authStatus->setText(state.isAuthenticated
+                              ? tr("Authenticated as %1.").arg(toQt(state.username))
+                              : tr("User not authenticated, please authenticate from the Playback menu."));
+}
+
+void FooScrobblerSettingsPageWidget::refreshDynamicSourcesEnabledState()
+{
+    const bool enabled = !m_onlyLibrary->isChecked();
+    m_dynamicSources->setEnabled(enabled);
+    m_dynamicLabel->setEnabled(enabled);
+}
+
+void FooScrobblerSettingsPageWidget::refreshTemplateCheckboxStates()
+{
+    const std::string tf = m_excludeTf->text().toStdString();
+    for (std::size_t i{0}; i < kTemplates.size(); ++i)
+    {
+        const bool on = hasTemplateExpr(tf, makeTemplateExpression(kTemplates[i], kTemplates[i].getValue()));
+        QSignalBlocker blocker{m_templateChecks[i]};
+        m_templateChecks[i]->setChecked(on);
+    }
+}
+
+void FooScrobblerSettingsPageWidget::applyTemplate(std::size_t index)
+{
+    const auto& t = kTemplates[index];
+
+    const std::string oldExpr = makeTemplateExpression(t, t.getValue());
+    const std::string newValue = m_templateFields[index]->text().toStdString();
+    const std::string newExpr = makeTemplateExpression(t, newValue);
+
+    std::string tf = removeTemplateExpr(m_excludeTf->text().toStdString(), oldExpr);
+    t.setValue(newValue);
+
+    bool enabled = m_templateChecks[index]->isChecked();
+    if (enabled && !newExpr.empty())
+    {
+        tf = appendTemplateExpr(tf, newExpr);
+    }
+    else
+    {
+        enabled = false;
+    }
+
+    m_excludeTf->setText(toQt(tf));
+    lastfm::settings::setExcludedTitleFormatExpression(tf);
+
+    QSignalBlocker blocker{m_templateChecks[index]};
+    m_templateChecks[index]->setChecked(enabled);
+}
+
+void FooScrobblerSettingsPageWidget::load()
+{
+    m_consoleLevel->setCurrentIndex(lastfm::settings::consoleLevel());
+    m_showPlaybackMenu->setChecked(lastfm::settings::showPlaybackMenu());
+    refreshAuthStatus();
+
+    m_disableNowPlaying->setChecked(lastfm::settings::disableNowPlaying());
+    m_onlyLibrary->setChecked(lastfm::settings::onlyScrobbleFromMediaLibrary());
+    m_dynamicSources->setCurrentIndex(lastfm::settings::configuredDynamicSourcesMode());
+    refreshDynamicSourcesEnabledState();
+
+    m_artistTf->setText(toQt(lastfm::settings::artistTitleFormat()));
+    m_albumArtistTf->setText(toQt(lastfm::settings::albumArtistTitleFormat()));
+    m_titleTf->setText(toQt(lastfm::settings::titleTitleFormat()));
+    m_albumTf->setText(toQt(lastfm::settings::albumTitleFormat()));
+    m_mbidTf->setText(toQt(lastfm::settings::mbidTitleFormat()));
+    m_treatVariousArtists->setChecked(lastfm::settings::treatVariousArtistsAsEmpty());
+
+    m_excludeArtists->setText(toQt(lastfm::settings::excludedArtistsPatternList()));
+    m_excludeTitles->setText(toQt(lastfm::settings::excludedTitlesPatternList()));
+    m_excludeAlbums->setText(toQt(lastfm::settings::excludedAlbumsPatternList()));
+    m_excludeTf->setText(toQt(lastfm::settings::excludedTitleFormatExpression()));
+
+    for (std::size_t i{0}; i < kTemplates.size(); ++i)
+    {
+        m_templateFields[i]->setText(toQt(kTemplates[i].getValue()));
+    }
+    refreshTemplateCheckboxStates();
+}
+
+void FooScrobblerSettingsPageWidget::apply()
+{
+    lastfm::settings::setConsoleLevel(m_consoleLevel->currentIndex());
+    lastfm::settings::setShowPlaybackMenu(m_showPlaybackMenu->isChecked());
+
+    lastfm::settings::setDisableNowPlaying(m_disableNowPlaying->isChecked());
+    lastfm::settings::setOnlyScrobbleFromMediaLibrary(m_onlyLibrary->isChecked());
+    lastfm::settings::setDynamicSourcesMode(m_dynamicSources->currentIndex());
+
+    lastfm::settings::setArtistTitleFormat(m_artistTf->text().toStdString());
+    lastfm::settings::setAlbumArtistTitleFormat(m_albumArtistTf->text().toStdString());
+    lastfm::settings::setTitleTitleFormat(m_titleTf->text().toStdString());
+    lastfm::settings::setAlbumTitleFormat(m_albumTf->text().toStdString());
+    lastfm::settings::setMbidTitleFormat(m_mbidTf->text().toStdString());
+    lastfm::settings::setTreatVariousArtistsAsEmpty(m_treatVariousArtists->isChecked());
+
+    lastfm::settings::setExcludedArtistsPatternList(m_excludeArtists->text().toStdString());
+    lastfm::settings::setExcludedTitlesPatternList(m_excludeTitles->text().toStdString());
+    lastfm::settings::setExcludedAlbumsPatternList(m_excludeAlbums->text().toStdString());
+    lastfm::settings::setExcludedTitleFormatExpression(m_excludeTf->text().toStdString());
+
+    for (std::size_t i{0}; i < kTemplates.size(); ++i)
+    {
+        kTemplates[i].setValue(m_templateFields[i]->text().toStdString());
+    }
+
+    lastfmSyncLogLevelFromPrefs();
+}
+
+void FooScrobblerSettingsPageWidget::reset()
+{
+    load();
+}
+
+FooScrobblerSettingsPage::FooScrobblerSettingsPage(Fooyin::SettingsManager* settings, QObject* parent)
+    : Fooyin::SettingsPage{settings->settingsDialog(), parent}
+{
+    setId("Fooyin.Page.Integrations.FooScrobbler");
+    setName(tr("Foo Scrobbler"));
+    setCategory({tr("Integrations"), tr("Foo Scrobbler")});
+    setWidgetCreator([] { return new FooScrobblerSettingsPageWidget(); });
+}
+} // namespace FooScrobbler
+
+#include "fooscrobblersettingspage.moc"
