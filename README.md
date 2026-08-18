@@ -37,10 +37,11 @@ Both describe the macOS build, but the scrobbling logic is the same code.
 
 A fooyin installed from a package manager or Flatpak is **not sufficient**: those do not
 ship the headers and CMake files a plugin needs. fooyin must be built from source with
-`INSTALL_HEADERS=ON`, which is **off by default**:
+`INSTALL_HEADERS=ON`, which is **off by default** (change **v0.12.4** with the current 
+latest stable version):
 
 ```bash
-git clone https://github.com/fooyin/fooyin.git
+git clone --branch v0.12.4 --single-branch https://github.com/fooyin/fooyin.git
 cd fooyin
 cmake -B build -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DINSTALL_HEADERS=ON
 cmake --build build
