@@ -13,6 +13,7 @@
 
 #include <QApplication>
 #include <QThread>
+#include <QTimer>
 #include <QThreadPool>
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -47,6 +48,8 @@ formatter::~formatter()
 
 namespace
 {
+constexpr int kTransferTimeout{30000};
+
 std::vector<shim::detail::CfgVar*>& registry()
 {
     static std::vector<shim::detail::CfgVar*> vars;
@@ -303,7 +306,6 @@ void cfg_string::flush() const
 }
 
 // ---- file_info ----
-
 bool file_info::matches(const std::string& lhs, const char* rhs)
 {
     if (!rhs)
@@ -365,7 +367,6 @@ const char* file_info::meta_get(const char* name, std::size_t valueIndex) const
 }
 
 // ---- Hashing ----
-
 hasher_md5* hasher_md5::get()
 {
     static hasher_md5 instance;
@@ -464,13 +465,12 @@ std::size_t utf8_decode_char(const char* input, unsigned& out, std::size_t avail
 } // namespace pfc
 
 // ---- HTTP ----
-
 namespace fb2k
 {
-const abort_token noAbort{};
+abort_callback_impl noAbort;
 } // namespace fb2k
 
-void file::read_string_raw(pfc::string8& out, const fb2k::abort_token&)
+void file::read_string_raw(pfc::string8& out, const abort_callback&)
 {
     if (m_consumed)
     {
@@ -497,7 +497,7 @@ void http_request::set_post_data(const void* data, std::size_t size, const char*
     m_contentType = contentType ? contentType : "";
 }
 
-file::ptr http_request::run_ex(const char* url, const fb2k::abort_token&)
+file::ptr http_request::run_ex(const char* url, const abort_callback& abort)
 {
     if (!url || !*url)
     {
@@ -509,6 +509,8 @@ file::ptr http_request::run_ex(const char* url, const fb2k::abort_token&)
     {
         request.setHeader(QNetworkRequest::ContentTypeHeader, QString::fromStdString(m_contentType));
     }
+
+    request.setTransferTimeout(kTransferTimeout);
 
     auto& manager = threadNetworkManager();
 
@@ -533,11 +535,32 @@ file::ptr http_request::run_ex(const char* url, const fb2k::abort_token&)
 
     QEventLoop loop;
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
+
+    auto& mutableAbort = const_cast<abort_callback&>(abort);
+    const auto handlerId = mutableAbort.add_handler(
+        [reply, &loop]
+        {
+            QMetaObject::invokeMethod(reply, [reply] { reply->abort(); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(&loop, [&loop] { loop.quit(); }, Qt::QueuedConnection);
+        });
+
+    if (!abort.is_aborting())
+    {
+        loop.exec();
+    }
+
+    mutableAbort.remove_handler(handlerId);
+
+    const std::unique_ptr<QNetworkReply> owned{reply};
+    QObject::disconnect(reply, nullptr, &loop, nullptr);
+
+    if (reply->isRunning())
+    {
+        reply->abort();
+    }
 
     const QByteArray body = reply->readAll();
     const auto error = reply->error();
-    reply->deleteLater();
 
     if (error != QNetworkReply::NoError && body.isEmpty())
     {
@@ -555,7 +578,6 @@ http_request::ptr http_client::create_request(const char* method)
 }
 
 // ---- file_info additions ----
-
 void file_info::meta_set(const char* name, const char* value)
 {
     if (!name || !value)
@@ -576,7 +598,6 @@ void file_info::meta_set(const char* name, const char* value)
 }
 
 // ---- Title formatting, on FooScript ----
-
 namespace
 {
 QString varArtist(const Fooyin::ScriptContext& ctx)
@@ -681,7 +702,6 @@ bool titleformat_compiler::compile(service_ptr_t<titleformat_object>& out, const
 }
 
 // ---- metadb_handle ----
-
 struct metadb_handle::Data
 {
     Fooyin::Track track;
@@ -785,7 +805,6 @@ void metadb_handle::format_title_from_external_info(const file_info& info, void*
 }
 
 // ---- Config store ----
-
 namespace
 {
 QString configKey(const char* key)
@@ -940,7 +959,6 @@ void popup_message::g_show(const char* message, const char* title)
 }
 
 // ---- SmartStrStr ----
-
 const SmartStrStr& SmartStrStr::global()
 {
     static SmartStrStr instance;

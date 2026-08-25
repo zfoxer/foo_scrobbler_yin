@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     foo_scrobbler_yin
-    VERSION 0.9.0
+    VERSION 2.0.0
     DESCRIPTION "Foo Scrobbler for fooyin"
     LANGUAGES CXX
 )

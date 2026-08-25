@@ -3,7 +3,7 @@
 A Last.fm scrobbler plugin for [fooyin](https://github.com/fooyin/fooyin), ported from
 [Foo Scrobbler](https://github.com/zfoxer/foo_scrobbler_mac) for foobar2000.
 
-Version 0.9.0 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
+Version 2.0.0 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
 
 This plugin links against fooyin, which is GPL-3.0; binaries built from this source are
 therefore subject to the GPL-3.0 when distributed.
@@ -134,6 +134,14 @@ calls the API.
 <summary><strong>Expand</strong></summary>
 
 <pre>
+2.0.0    2026-08-25
+Replace JSON key scanners with a strict parser written from scratch.
+Make worker HTTP cancellable so exit doesn't block on a stalled socket.
+Detect and handle Last.fm per-track scrobble refusals of dispatched batches.
+Refresh pending metadata by queue entry id.
+Catch regex errors at match time.
+Set the maximum daily scrobble submission budget to 900 from 2600.
+
 0.9.0    2026-08-10
 Initial release for fooyin.
 Tag and exclusion scripts use FooScript instead of foobar2000 Title Formatting.

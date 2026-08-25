@@ -7,5 +7,5 @@
 
 #pragma once
 
-#define FOOSCROBBLER_VERSION "0.9.0"
+#define FOOSCROBBLER_VERSION "2.0.0"
 #define FOOSCROBBLER_NAME "Foo Scrobbler"

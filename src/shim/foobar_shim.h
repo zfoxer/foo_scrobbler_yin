@@ -18,7 +18,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <atomic>
 #include <memory>
+#include <mutex>
+#include <utility>
 #include <functional>
 #include <sstream>
 #include <string>
@@ -412,7 +415,6 @@ class cfg_string : public shim::detail::CfgVar
 };
 
 // ---- Hashing ----
-
 struct md5_digest
 {
     unsigned char m_data[16];
@@ -432,14 +434,79 @@ pfc::string8 format_hexdump_lowercase(const void* data, std::size_t size, const 
 std::size_t utf8_decode_char(const char* input, unsigned& out, std::size_t available);
 } // namespace pfc
 
-// ---- HTTP ----
+class abort_callback
+{
+  public:
+    using handler_id = std::uint64_t;
 
+    virtual ~abort_callback() = default;
+
+    [[nodiscard]] virtual bool is_aborting() const = 0;
+
+    virtual handler_id add_handler(std::function<void()> handler) = 0;
+    virtual void remove_handler(handler_id id) = 0;
+};
+
+class abort_callback_impl : public abort_callback
+{
+  public:
+    [[nodiscard]] bool is_aborting() const override
+    {
+        return m_aborted.load(std::memory_order_acquire);
+    }
+
+    handler_id add_handler(std::function<void()> handler) override
+    {
+        if (!handler)
+            return 0;
+
+        if (is_aborting())
+        {
+            handler();
+            return 0;
+        }
+
+        const std::lock_guard lock{m_mutex};
+        const handler_id id = ++m_nextId;
+        m_handlers.emplace_back(id, std::move(handler));
+        return id;
+    }
+
+    void remove_handler(handler_id id) override
+    {
+        if (id == 0)
+            return;
+
+        const std::lock_guard lock{m_mutex};
+        std::erase_if(m_handlers, [id](const auto& entry) { return entry.first == id; });
+    }
+
+    void set()
+    {
+        m_aborted.store(true, std::memory_order_release);
+
+        const std::lock_guard lock{m_mutex};
+        for (const auto& entry : m_handlers)
+            entry.second();
+    }
+
+    void reset()
+    {
+        m_aborted.store(false, std::memory_order_release);
+    }
+
+  private:
+    std::atomic<bool> m_aborted{false};
+
+    mutable std::mutex m_mutex;
+    handler_id m_nextId{0};
+    std::vector<std::pair<handler_id, std::function<void()>>> m_handlers;
+};
+
+// ---- HTTP ----
 namespace fb2k
 {
-struct abort_token
-{
-};
-extern const abort_token noAbort;
+extern abort_callback_impl noAbort;
 } // namespace fb2k
 
 template <typename T> class service_ptr_t
@@ -494,12 +561,12 @@ class file
     {
     }
 
-    [[nodiscard]] bool is_eof(const fb2k::abort_token&) const noexcept
+    [[nodiscard]] bool is_eof(const abort_callback&) const noexcept
     {
         return m_consumed;
     }
 
-    void read_string_raw(pfc::string8& out, const fb2k::abort_token&);
+    void read_string_raw(pfc::string8& out, const abort_callback&);
 
   private:
     QByteArray m_body;
@@ -517,7 +584,7 @@ class http_request
     {
     }
 
-    file::ptr run_ex(const char* url, const fb2k::abort_token&);
+    file::ptr run_ex(const char* url, const abort_callback& abort);
 
     void set_post_data(const void* data, std::size_t size, const char* contentType);
 
@@ -560,7 +627,6 @@ template <typename T> service_ptr_t<T> standard_api_create_t()
 }
 
 // ---- Playback callbacks and track handles ----
-
 class file_info_impl : public file_info
 {
 };
@@ -737,7 +803,6 @@ template <typename T> class static_api_ptr_t
 };
 
 // ---- Config store ----
-
 namespace fb2k
 {
 class configStore
@@ -780,7 +845,6 @@ class popup_message
 };
 
 // ---- Main menu ----
-
 namespace mainmenu_groups
 {
 extern const GUID playback;
