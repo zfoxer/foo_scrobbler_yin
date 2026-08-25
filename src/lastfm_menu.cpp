@@ -24,16 +24,10 @@
 #include <shellapi.h>
 #endif
 
-static const GUID GUID_LASTFM_AUTHENTICATE = {
-    0xb2f2b721, 0xdc90, 0x45ee, {0xa5, 0xb6, 0x46, 0x4d, 0xb5, 0x4f, 0x5d, 0x5f}};
-
-static const GUID GUID_LASTFM_CLEAR_AUTH = {
-    0x4b0a35e9, 0x9f8f, 0x4b3f, {0x9d, 0x0e, 0x2a, 0xbb, 0x47, 0xa4, 0x91, 0x73}};
-
-static const GUID GUID_LASTFM_MENU_GROUP = {
-    0x7f4f3aa1, 0x1b7c, 0x4b6e, {0x9a, 0x23, 0x4e, 0x8d, 0x17, 0x39, 0x52, 0x11}};
-
-static const GUID GUID_LASTFM_SUSPEND = {0x3b5aca2b, 0x731e, 0x4ac4, {0xa3, 0xc5, 0x59, 0x4f, 0xcd, 0x27, 0xea, 0x49}};
+static constexpr const char* kLastfmMenuGroup = "LastfmMenu";
+static constexpr const char* kLastfmAuthenticate = "Authenticate";
+static constexpr const char* kLastfmClearAuth = "ClearAuthentication";
+static constexpr const char* kLastfmSuspend = "Suspend";
 
 namespace
 {
@@ -46,11 +40,11 @@ static bool playbackMenuVisible()
 class LastfmMenuGroup : public mainmenu_group_popup_v2
 {
   public:
-    GUID get_guid() override
+    const char* get_id() override
     {
-        return GUID_LASTFM_MENU_GROUP;
+        return kLastfmMenuGroup;
     }
-    GUID get_parent() override
+    const char* get_parent() override
     {
         return mainmenu_groups::playback;
     }
@@ -169,16 +163,16 @@ t_uint32 LastfmMenu::get_command_count()
     return CMD_COUNT;
 }
 
-GUID LastfmMenu::get_command(t_uint32 index)
+const char* LastfmMenu::get_command(t_uint32 index)
 {
     switch (index)
     {
     case CMD_AUTHENTICATE:
-        return GUID_LASTFM_AUTHENTICATE;
+        return kLastfmAuthenticate;
     case CMD_CLEAR_AUTH:
-        return GUID_LASTFM_CLEAR_AUTH;
+        return kLastfmClearAuth;
     case CMD_SUSPEND:
-        return GUID_LASTFM_SUSPEND;
+        return kLastfmSuspend;
     default:
         uBugCheck();
     }
@@ -220,9 +214,9 @@ bool LastfmMenu::get_description(t_uint32 index, pfc::string_base& out)
     }
 }
 
-GUID LastfmMenu::get_parent()
+const char* LastfmMenu::get_parent()
 {
-    return GUID_LASTFM_MENU_GROUP;
+    return kLastfmMenuGroup;
 }
 
 t_uint32 LastfmMenu::get_sort_priority()

@@ -938,7 +938,7 @@ void uBugCheck()
 
 namespace mainmenu_groups
 {
-const GUID playback = {0x6ee9ec5c, 0x11c4, 0x4d4e, {0x9b, 0x1a, 0x2f, 0x0e, 0x77, 0x3c, 0x51, 0x02}};
+const char* const playback = "Playback";
 } // namespace mainmenu_groups
 
 void popup_message::g_show(const char* message, const char* title)

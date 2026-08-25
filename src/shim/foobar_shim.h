@@ -275,14 +275,6 @@ class formatter
 };
 } // namespace console
 
-struct GUID
-{
-    std::uint32_t Data1;
-    std::uint16_t Data2;
-    std::uint16_t Data3;
-    std::uint8_t Data4[8];
-};
-
 class play_callback_static;
 class initquit;
 class mainmenu_commands;
@@ -847,7 +839,7 @@ class popup_message
 // ---- Main menu ----
 namespace mainmenu_groups
 {
-extern const GUID playback;
+extern const char* const playback;
 } // namespace mainmenu_groups
 
 class mainmenu_commands
@@ -870,10 +862,10 @@ class mainmenu_commands
     virtual ~mainmenu_commands() = default;
 
     virtual t_uint32 get_command_count() = 0;
-    virtual GUID get_command(t_uint32 index) = 0;
+    virtual const char* get_command(t_uint32 index) = 0;
     virtual void get_name(t_uint32 index, pfc::string_base& out) = 0;
     virtual bool get_description(t_uint32 index, pfc::string_base& out) = 0;
-    virtual GUID get_parent() = 0;
+    virtual const char* get_parent() = 0;
     virtual t_uint32 get_sort_priority()
     {
         return sort_priority_dontcare;
@@ -887,8 +879,8 @@ class mainmenu_group_popup_v2
   public:
     virtual ~mainmenu_group_popup_v2() = default;
 
-    virtual GUID get_guid() = 0;
-    virtual GUID get_parent() = 0;
+    virtual const char* get_id() = 0;
+    virtual const char* get_parent() = 0;
     virtual t_uint32 get_sort_priority() = 0;
     virtual void get_display_string(pfc::string_base& out) = 0;
     virtual bool popup_condition() = 0;
