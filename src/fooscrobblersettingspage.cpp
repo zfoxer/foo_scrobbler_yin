@@ -40,7 +40,7 @@ struct ExclusionTemplate
     void (*setValue)(const std::string&);
 };
 
-// Exclusion templates. $stricmp for an exact match, $stristr for "contains" 
+// Exclusion templates. $stricmp for an exact match, $stristr for "contains"
 // (already case-insensitive, so no $lower is needed).
 const std::array<ExclusionTemplate, 3> kTemplates{{
     {"Genre is:", "%genre%", false, lastfm::settings::excludedGenreTemplateValueList,
