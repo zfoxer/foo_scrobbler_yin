@@ -1,6 +1,6 @@
 {
     "Name" : "Foo Scrobbler",
-    "Version" : "2.0.0",
+    "Version" : "2.0.1",
     "Author" : "Konstantinos Kyriakopoulos",
     "Copyright" : "Copyright © 2025-2026, Konstantinos Kyriakopoulos",
     "License" : [ "Released under the MIT License.",

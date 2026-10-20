@@ -34,6 +34,7 @@ void FooScrobblerPlugin::initialise(const Fooyin::CorePluginContext& context)
     m_settings = context.settingsManager;
 
     shim::bindSettings(m_settings);
+    shim::bindPlayer(m_playerController);
 
     m_settings->subscribe<Fooyin::Settings::Core::Shutdown>(this, [] { shim::setShuttingDown(true); });
 
@@ -45,6 +46,9 @@ void FooScrobblerPlugin::initialise(const Fooyin::CorePluginContext& context)
                      &FooScrobblerPlugin::handleTrackUpdated);
     QObject::connect(m_playerController, &Fooyin::PlayerController::positionChangedSeconds, this,
                      &FooScrobblerPlugin::handlePosition);
+    QObject::connect(m_playerController, &Fooyin::PlayerController::trackChangeRequested, this,
+                     [this] { m_trackChangePending = true; });
+
     QObject::connect(m_playerController, &Fooyin::PlayerController::playStateChanged, this,
                      &FooScrobblerPlugin::handlePlayState);
 
@@ -139,6 +143,8 @@ void FooScrobblerPlugin::shutdown()
 
 void FooScrobblerPlugin::handleTrackChanged(const Fooyin::Track& track)
 {
+    m_trackChangePending = false;
+
     m_currentHandle = metadb_handle_ptr{std::make_shared<metadb_handle>(track)};
 
     for (auto* callback : shim::playCallbacks())
@@ -195,6 +201,12 @@ void FooScrobblerPlugin::handlePlayState(Fooyin::Player::PlayState state, Fooyin
     case Fooyin::Player::PlayState::Playing:
         if (previous == Fooyin::Player::PlayState::Paused)
         {
+            if (m_trackChangePending)
+            {
+                m_trackChangePending = false;
+                break;
+            }
+
             for (auto* callback : callbacks)
             {
                 callback->on_playback_pause(false);

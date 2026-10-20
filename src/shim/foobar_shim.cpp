@@ -9,6 +9,7 @@
 
 #include "pfc/SmartStrStr.h"
 
+#include <core/player/playercontroller.h>
 #include <utils/settings/settingsmanager.h>
 
 #include <QApplication>
@@ -60,6 +61,12 @@ Fooyin::SettingsManager*& settingsManager()
 {
     static Fooyin::SettingsManager* settings{nullptr};
     return settings;
+}
+
+Fooyin::PlayerController*& playerController()
+{
+    static Fooyin::PlayerController* player{nullptr};
+    return player;
 }
 
 template <typename Func> auto onMainThread(Func&& func) -> decltype(func())
@@ -169,6 +176,11 @@ void bindSettings(Fooyin::SettingsManager* settings)
     {
         QObject::connect(app, &QCoreApplication::aboutToQuit, app, [] { setShuttingDown(true); });
     }
+}
+
+void bindPlayer(Fooyin::PlayerController* player)
+{
+    playerController() = player;
 }
 
 void flushSettings()
@@ -303,6 +315,22 @@ void cfg_string::reload()
 void cfg_string::flush() const
 {
     store(QString::fromStdString(m_value));
+}
+
+playback_control* playback_control::get()
+{
+    static playback_control instance;
+    return &instance;
+}
+
+bool playback_control::is_paused() const
+{
+    return onMainThread(
+        []
+        {
+            auto* player = playerController();
+            return player && player->playState() == Fooyin::Player::PlayState::Paused;
+        });
 }
 
 // ---- file_info ----

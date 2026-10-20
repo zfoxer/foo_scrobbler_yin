@@ -34,6 +34,7 @@ Q_DECLARE_LOGGING_CATEGORY(fooScrobblerLog)
 
 namespace Fooyin
 {
+class PlayerController;
 class SettingsManager;
 class Track;
 } // namespace Fooyin
@@ -282,6 +283,7 @@ class mainmenu_commands;
 namespace shim
 {
 void bindSettings(Fooyin::SettingsManager* settings);
+void bindPlayer(Fooyin::PlayerController* player);
 void setShuttingDown(bool shuttingDown);
 void flushSettings();
 
@@ -643,6 +645,14 @@ struct play_control
         stop_reason_starting_another,
         stop_reason_shutting_down,
     };
+};
+
+class playback_control
+{
+  public:
+    static playback_control* get();
+
+    [[nodiscard]] bool is_paused() const;
 };
 
 class titleformat_object

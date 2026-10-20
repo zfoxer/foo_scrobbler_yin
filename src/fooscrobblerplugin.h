@@ -53,6 +53,7 @@ class FooScrobblerPlugin : public QObject, public Fooyin::Plugin, public Fooyin:
     FooScrobblerSettingsPage* m_settingsPage{nullptr};
 
     metadb_handle_ptr m_currentHandle;
+    bool m_trackChangePending{false};
     Fooyin::ActionManager* m_actionManager{nullptr};
     Fooyin::PlayerController* m_playerController{nullptr};
     Fooyin::SettingsManager* m_settings{nullptr};

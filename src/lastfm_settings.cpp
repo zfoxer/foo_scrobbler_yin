@@ -191,7 +191,7 @@ void setDynamicSourcesMode(int value)
 
 #define LASTFM_STRING_SETTINGS(X)                                                                                      \
     X(artistTitleFormat, setArtistTitleFormat, kArtistTf, "[%Artist%]")                                                \
-    X(albumArtistTitleFormat, setAlbumArtistTitleFormat, kAlbumArtistTf, "[%Album Artist%]")                           \
+    X(albumArtistTitleFormat, setAlbumArtistTitleFormat, kAlbumArtistTf, "$meta(albumartist)")                         \
     X(titleTitleFormat, setTitleTitleFormat, kTitleTf, "[%Title%]")                                                    \
     X(albumTitleFormat, setAlbumTitleFormat, kAlbumTf, "[%Album%]")                                                    \
     X(mbidTitleFormat, setMbidTitleFormat, kMbidTf, "[%Musicbrainz_Trackid%]")                                         \
