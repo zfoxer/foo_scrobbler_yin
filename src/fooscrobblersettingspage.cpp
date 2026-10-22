@@ -31,6 +31,9 @@ namespace FooScrobbler
 {
 namespace
 {
+constexpr int kContentWidth{620};
+constexpr int kPopupWidth{260};
+
 struct ExclusionTemplate
 {
     const char* label;
@@ -172,6 +175,13 @@ QLabel* makeHeader(const QString& text, QWidget* parent)
     return header;
 }
 
+QFormLayout* makeForm()
+{
+    auto* form = new QFormLayout();
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    return form;
+}
+
 QString toQt(const std::string& value)
 {
     return QString::fromStdString(value);
@@ -201,6 +211,7 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
     void applyTemplate(std::size_t index);
 
     // General
+    QLabel* m_consoleLabel;
     QComboBox* m_consoleLevel;
     QCheckBox* m_showPlaybackMenu;
     QLabel* m_authStatus;
@@ -230,7 +241,7 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
 };
 
 FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
-    : m_consoleLevel{new QComboBox(this)},
+    : m_consoleLabel{new QLabel(tr("Log level:"), this)}, m_consoleLevel{new QComboBox(this)},
       m_showPlaybackMenu{new QCheckBox(tr("Show Last.fm in the Playback menu"), this)}, m_authStatus{new QLabel(this)},
       m_authTimer{new QTimer(this)}, m_disableNowPlaying{new QCheckBox(tr("Disable Now Playing notifications"), this)},
       m_onlyLibrary{new QCheckBox(tr("Only scrobble from media library"), this)},
@@ -247,6 +258,10 @@ FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
     tabs->addTab(createTagsTab(), tr("Tags"));
     tabs->addTab(createExclusionsTab(), tr("Exclusions"));
 
+    const int labelWidth = qMax(m_consoleLabel->sizeHint().width(), m_dynamicLabel->sizeHint().width());
+    m_consoleLabel->setMinimumWidth(labelWidth);
+    m_dynamicLabel->setMinimumWidth(labelWidth);
+
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(tabs);
 
@@ -261,21 +276,23 @@ FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
 QWidget* FooScrobblerSettingsPageWidget::createGeneralTab()
 {
     auto* tab = new QWidget(this);
+    tab->setMaximumWidth(kContentWidth);
     auto* layout = new QVBoxLayout(tab);
 
     layout->addWidget(makeHeader(tr("Console"), tab));
     m_consoleLevel->addItem(tr("None"));
     m_consoleLevel->addItem(tr("Basic"));
     m_consoleLevel->addItem(tr("Debug"));
-    auto* consoleForm = new QFormLayout();
-    consoleForm->addRow(tr("Log level:"), m_consoleLevel);
+    m_consoleLevel->setMinimumWidth(kPopupWidth);
+    auto* consoleForm = makeForm();
+    consoleForm->addRow(m_consoleLabel, m_consoleLevel);
     layout->addLayout(consoleForm);
 
     layout->addWidget(makeHeader(tr("Playback Menu"), tab));
     layout->addWidget(m_showPlaybackMenu);
 
     layout->addWidget(makeHeader(tr("Authentication"), tab));
-    auto* statusForm = new QFormLayout();
+    auto* statusForm = makeForm();
     statusForm->addRow(tr("Status:"), m_authStatus);
     layout->addLayout(statusForm);
 
@@ -286,6 +303,7 @@ QWidget* FooScrobblerSettingsPageWidget::createGeneralTab()
 QWidget* FooScrobblerSettingsPageWidget::createScrobblingTab()
 {
     auto* tab = new QWidget(this);
+    tab->setMaximumWidth(kContentWidth);
     auto* layout = new QVBoxLayout(tab);
 
     layout->addWidget(makeHeader(tr("Scrobbling"), tab));
@@ -296,8 +314,9 @@ QWidget* FooScrobblerSettingsPageWidget::createScrobblingTab()
     m_dynamicSources->addItem(tr("No dynamic sources"));
     m_dynamicSources->addItem(tr("Only Now Playing"));
     m_dynamicSources->addItem(tr("Now Playing and scrobbling"));
+    m_dynamicSources->setMinimumWidth(kPopupWidth);
 
-    auto* form = new QFormLayout();
+    auto* form = makeForm();
     form->addRow(m_dynamicLabel, m_dynamicSources);
     layout->addLayout(form);
 
@@ -308,11 +327,12 @@ QWidget* FooScrobblerSettingsPageWidget::createScrobblingTab()
 QWidget* FooScrobblerSettingsPageWidget::createTagsTab()
 {
     auto* tab = new QWidget(this);
+    tab->setMaximumWidth(kContentWidth);
     auto* layout = new QVBoxLayout(tab);
 
     layout->addWidget(makeHeader(tr("Tag Formatting"), tab));
 
-    auto* form = new QFormLayout();
+    auto* form = makeForm();
     form->addRow(tr("Artist:"), m_artistTf);
     form->addRow(tr("Album artist:"), m_albumArtistTf);
     form->addRow(tr("Title:"), m_titleTf);
@@ -328,10 +348,11 @@ QWidget* FooScrobblerSettingsPageWidget::createTagsTab()
 QWidget* FooScrobblerSettingsPageWidget::createExclusionsTab()
 {
     auto* tab = new QWidget(this);
+    tab->setMaximumWidth(kContentWidth);
     auto* layout = new QVBoxLayout(tab);
 
     layout->addWidget(makeHeader(tr("Text or Regex"), tab));
-    auto* form = new QFormLayout();
+    auto* form = makeForm();
     form->addRow(tr("Artists:"), m_excludeArtists);
     form->addRow(tr("Titles:"), m_excludeTitles);
     form->addRow(tr("Albums:"), m_excludeAlbums);
@@ -339,7 +360,7 @@ QWidget* FooScrobblerSettingsPageWidget::createExclusionsTab()
     layout->addLayout(form);
 
     layout->addWidget(makeHeader(tr("FooScript Templates"), tab));
-    auto* templateForm = new QFormLayout();
+    auto* templateForm = makeForm();
     for (std::size_t i{0}; i < kTemplates.size(); ++i)
     {
         m_templateChecks[i] = new QCheckBox(tr(kTemplates[i].label), tab);
