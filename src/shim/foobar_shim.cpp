@@ -628,41 +628,6 @@ void file_info::meta_set(const char* name, const char* value)
 // ---- Title formatting, on FooScript ----
 namespace
 {
-QString varArtist(const Fooyin::ScriptContext& ctx)
-{
-    return ctx.track ? ctx.track->artists().join(QStringLiteral(", ")) : QString{};
-}
-
-QString varAlbumArtist(const Fooyin::ScriptContext& ctx)
-{
-    return ctx.track ? ctx.track->albumArtists().join(QStringLiteral(", ")) : QString{};
-}
-
-QString varTitle(const Fooyin::ScriptContext& ctx)
-{
-    return ctx.track ? ctx.track->title() : QString{};
-}
-
-QString varAlbum(const Fooyin::ScriptContext& ctx)
-{
-    return ctx.track ? ctx.track->album() : QString{};
-}
-
-QString varGenre(const Fooyin::ScriptContext& ctx)
-{
-    return ctx.track ? ctx.track->genres().join(QStringLiteral(", ")) : QString{};
-}
-
-QString varComment(const Fooyin::ScriptContext& ctx)
-{
-    return ctx.track ? ctx.track->comment() : QString{};
-}
-
-QString varPath(const Fooyin::ScriptContext& ctx)
-{
-    return ctx.track ? ctx.track->filepath() : QString{};
-}
-
 QString varScrobblerPath(const Fooyin::ScriptContext& ctx)
 {
     return ctx.track ? ctx.track->extraTag(QStringLiteral("FOO_SCROBBLER_PATH")).join(QString{}) : QString{};
@@ -673,41 +638,31 @@ QString varMbid(const Fooyin::ScriptContext& ctx)
     return ctx.track ? ctx.track->extraTag(QStringLiteral("MUSICBRAINZ_TRACKID")).join(QString{}) : QString{};
 }
 
-const Fooyin::StaticScriptVariableProvider& scrobblerVariables()
+Fooyin::ScriptRegistry* createScrobblerRegistry()
 {
     using Fooyin::makeScriptVariableDescriptor;
     using K = Fooyin::VariableKind;
 
-    static const Fooyin::StaticScriptVariableProvider provider{
-        makeScriptVariableDescriptor<&varArtist>(K::Artist, QStringLiteral("artist")),
-        makeScriptVariableDescriptor<&varArtist>(K::Artist, QStringLiteral("Artist")),
-        makeScriptVariableDescriptor<&varAlbumArtist>(K::Generic, QStringLiteral("albumartist")),
-        makeScriptVariableDescriptor<&varAlbumArtist>(K::Generic, QStringLiteral("Album Artist")),
-        makeScriptVariableDescriptor<&varAlbumArtist>(K::Generic, QStringLiteral("album artist")),
-        makeScriptVariableDescriptor<&varTitle>(K::Title, QStringLiteral("title")),
-        makeScriptVariableDescriptor<&varTitle>(K::Title, QStringLiteral("Title")),
-        makeScriptVariableDescriptor<&varAlbum>(K::Generic, QStringLiteral("album")),
-        makeScriptVariableDescriptor<&varAlbum>(K::Generic, QStringLiteral("Album")),
-        makeScriptVariableDescriptor<&varMbid>(K::Generic, QStringLiteral("musicbrainz_trackid")),
-        makeScriptVariableDescriptor<&varMbid>(K::Generic, QStringLiteral("Musicbrainz_Trackid")),
-        makeScriptVariableDescriptor<&varGenre>(K::Generic, QStringLiteral("genre")),
-        makeScriptVariableDescriptor<&varComment>(K::Generic, QStringLiteral("comment")),
-        makeScriptVariableDescriptor<&varPath>(K::Generic, QStringLiteral("path")),
-        makeScriptVariableDescriptor<&varScrobblerPath>(K::Generic, QStringLiteral("foo_scrobbler_path")),
-    };
-    return provider;
+    auto* registry = new Fooyin::ScriptRegistry;
+    registry->registerVariable(
+        makeScriptVariableDescriptor<&varMbid>(K::Generic, QStringLiteral("musicbrainz_trackid")));
+    registry->registerVariable(
+        makeScriptVariableDescriptor<&varScrobblerPath>(K::Generic, QStringLiteral("foo_scrobbler_path")));
+    registry->finalise();
+    return registry;
+}
+
+Fooyin::ScriptRegistry* scrobblerRegistry()
+{
+    static Fooyin::ScriptRegistry* const registry = createScrobblerRegistry();
+    return registry;
 }
 } // namespace
 
 struct titleformat_object::Impl
 {
-    Fooyin::ScriptParser parser;
+    Fooyin::ScriptParser parser{scrobblerRegistry()};
     Fooyin::ParsedScript parsed;
-
-    Impl()
-    {
-        parser.addProvider(scrobblerVariables());
-    }
 };
 
 titleformat_object::titleformat_object(std::string expression)
@@ -826,6 +781,10 @@ void metadb_handle::format_title_from_external_info(const file_info& info, void*
     if (const char* album = info.meta_get("ALBUM", 0))
     {
         overlaid.setAlbum(QString::fromUtf8(album));
+    }
+    if (const char* path = info.meta_get("FOO_SCROBBLER_PATH", 0))
+    {
+        overlaid.replaceExtraTag(QStringLiteral("FOO_SCROBBLER_PATH"), QString::fromUtf8(path));
     }
 
     auto& impl = script->impl();

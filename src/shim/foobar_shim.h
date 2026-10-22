@@ -12,7 +12,7 @@
 
 #include <core/track.h>
 #include <core/scripting/scriptparser.h>
-#include <core/scripting/scriptproviders.h>
+#include <core/scripting/scriptregistry.h>
 
 #include <QByteArray>
 

@@ -33,7 +33,7 @@ class FooScrobblerSettingsPage;
 class FooScrobblerPlugin : public QObject, public Fooyin::Plugin, public Fooyin::CorePlugin, public Fooyin::GuiPlugin
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "org.fooyin.fooyin.plugin/1.0" FILE "foo_scrobbler_yin.json")
+    Q_PLUGIN_METADATA(IID FOOYIN_PLUGIN_IID FILE "foo_scrobbler_yin.json")
     Q_INTERFACES(Fooyin::Plugin Fooyin::CorePlugin Fooyin::GuiPlugin)
 
   public:
