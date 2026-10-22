@@ -3,7 +3,7 @@
 A Last.fm scrobbler plugin for [fooyin](https://github.com/fooyin/fooyin), ported from
 [Foo Scrobbler](https://github.com/zfoxer/foo_scrobbler_mac) for foobar2000.
 
-Version 2.0.1 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
+Version 2.0.2 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
 
 This plugin links against fooyin, which is GPL-3.0; binaries built from this source are
 therefore subject to the GPL-3.0 when distributed.
@@ -27,7 +27,7 @@ Both describe the macOS build, but the scrobbling logic is the same code.
 
 ## Requirements
 
-- **fooyin, built from source with development files** — see below
+- **fooyin 0.14.0 or later, built from source with development files** — see below
 - CMake 3.21 or newer
 - Qt 6 (Core, Network, Widgets)
 - A C++23 compiler (tested with Clang 22 and GCC 14)
@@ -37,11 +37,10 @@ Both describe the macOS build, but the scrobbling logic is the same code.
 
 A fooyin installed from a package manager or Flatpak is **not sufficient**: those do not
 ship the headers and CMake files a plugin needs. fooyin must be built from source with
-`INSTALL_HEADERS=ON`, which is **off by default** (change **v0.12.4** to the current
-latest stable version):
+`INSTALL_HEADERS=ON`, which is **off by default** (change **v0.14.0** to the latest stable version):
 
 ```bash
-git clone --branch v0.12.4 --single-branch https://github.com/fooyin/fooyin.git
+git clone --branch v0.14.0 --single-branch https://github.com/fooyin/fooyin.git
 cd fooyin
 cmake -B build -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DINSTALL_HEADERS=ON
 cmake --build build
@@ -79,19 +78,22 @@ Adjust both prefixes to wherever fooyin was installed. The plugin is installed t
 To rebuild after changing sources, `cmake --build build && cmake --install build` is enough.
 The credentials only need to be present when CMake itself re-runs.
 
+You can keep your built plugin lib (.so file) and use it with new fooyin installations
+without compiling fooyin after each new release, as long as the plugin API remains unchanged.
+
 ## Usage
 
 Restart fooyin. **Foo Scrobbler** appears in the plugin list, and a **Last.fm** entry is added
 to the Playback menu.
 
-1. Playback → Last.fm → **Authenticate**. A browser window opens; grant access to your
-   Last.fm account. This is needed only once.
+1. Playback → Last.fm → **Authenticate**. A browser window opens, then grant access to your
+   Last.fm account following the instructions. This is needed only once.
 2. Confirm the result under Settings → Integrations → Foo Scrobbler → General, where
    Status should read *Authenticated as …*.
 3. Play something! Tracks are submitted once they satisfy the playback rules.
 
-If you also use fooyin's built-in scrobbler, disable one of them (you know which one!);
-two authenticated scrobblers will submit duplicates.
+If you also use fooyin's built-in scrobbler, disable one of them (you know which one!)
+since two authenticated scrobblers will submit duplicates.
 
 ### Settings
 
@@ -115,10 +117,10 @@ $if($stristr(%comment%,"Interview"),1,)
 
 ## How the port works
 
-The foobar2000 Foo Scrobbler sources are compiled unmodified. `shim/` implements the small
-part of the foobar2000 SDK they use — roughly thirty symbols — on top of fooyin and Qt, and
-CMake force-includes it into every translation unit with `-include`. The sources therefore
-never reference the shim, and remain shared with the macOS and Windows builds.
+The foobar2000 Foo Scrobbler sources are compiled with minor modifications. `shim/` implements
+the small part of the foobar2000 SDK they use — roughly thirty symbols — on top of fooyin and
+Qt, and CMake force-includes it into every translation unit with `-include`. The sources
+therefore never reference the shim, and remain shared with the macOS and Windows builds.
 
 Nothing in `shim/` is derived from the foobar2000 SDK; it was written from how this codebase
 calls the API.
@@ -134,6 +136,12 @@ calls the API.
 <summary><strong>Expand</strong></summary>
 
 <pre>
+2.0.2    2026-10-23
+Port to new plugin and scripting APIs of fooyin v0.14.0.
+Resolve script fields like %artist% and %title% using fooyin internals.
+Make "Path contains" exclusions match whole file paths.
+Make settings text and combo fields align across tabs.
+
 2.0.1    2026-10-20
 Extend handling of NowPlaying for Stop/Pause on all use cases.
 Fix console logging of per-scrobble Last.fm refusals within batches.
