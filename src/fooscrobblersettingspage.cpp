@@ -8,8 +8,10 @@
 #include "fooscrobblersettingspage.h"
 
 #include "debug.h"
+#include "lastfm_core.h"
 #include "lastfm_settings.h"
 #include "lastfm_state.h"
+#include "lastfm_web_api.h"
 
 #include <utils/settings/settingsmanager.h>
 
@@ -18,6 +20,7 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -186,6 +189,13 @@ QString toQt(const std::string& value)
 {
     return QString::fromStdString(value);
 }
+
+bool authFlowAwaitsCompletion(Authenticator::FlowStatus status)
+{
+    return status == Authenticator::FlowStatus::WaitingForBrowser || status == Authenticator::FlowStatus::NotGranted ||
+           status == Authenticator::FlowStatus::Expired || status == Authenticator::FlowStatus::CompletionFailed ||
+           status == Authenticator::FlowStatus::Completing;
+}
 } // namespace
 
 class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
@@ -206,6 +216,8 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
     QWidget* createExclusionsTab();
 
     void refreshAuthStatus();
+    void onAuthButtonClicked();
+    QString authFlowStatusText(Authenticator::FlowStatus status) const;
     void refreshTemplateCheckboxStates();
     void refreshDynamicSourcesEnabledState();
     void applyTemplate(std::size_t index);
@@ -215,6 +227,7 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
     QComboBox* m_consoleLevel;
     QCheckBox* m_showPlaybackMenu;
     QLabel* m_authStatus;
+    QPushButton* m_authButton;
     QTimer* m_authTimer;
 
     // Scrobbling
@@ -243,7 +256,8 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
 FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
     : m_consoleLabel{new QLabel(tr("Log level:"), this)}, m_consoleLevel{new QComboBox(this)},
       m_showPlaybackMenu{new QCheckBox(tr("Show Last.fm in the Playback menu"), this)}, m_authStatus{new QLabel(this)},
-      m_authTimer{new QTimer(this)}, m_disableNowPlaying{new QCheckBox(tr("Disable Now Playing notifications"), this)},
+      m_authButton{new QPushButton(tr("Authenticate"), this)}, m_authTimer{new QTimer(this)},
+      m_disableNowPlaying{new QCheckBox(tr("Disable Now Playing notifications"), this)},
       m_onlyLibrary{new QCheckBox(tr("Only scrobble from media library"), this)},
       m_dynamicLabel{new QLabel(tr("Use:"), this)}, m_dynamicSources{new QComboBox(this)},
       m_artistTf{new QLineEdit(this)}, m_albumArtistTf{new QLineEdit(this)}, m_titleTf{new QLineEdit(this)},
@@ -267,6 +281,8 @@ FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
 
     QObject::connect(m_onlyLibrary, &QCheckBox::toggled, this,
                      [this](bool /*checked*/) { refreshDynamicSourcesEnabledState(); });
+
+    QObject::connect(m_authButton, &QPushButton::clicked, this, &FooScrobblerSettingsPageWidget::onAuthButtonClicked);
 
     m_authTimer->setInterval(1000);
     QObject::connect(m_authTimer, &QTimer::timeout, this, &FooScrobblerSettingsPageWidget::refreshAuthStatus);
@@ -292,6 +308,7 @@ QWidget* FooScrobblerSettingsPageWidget::createGeneralTab()
     layout->addWidget(m_showPlaybackMenu);
 
     layout->addWidget(makeHeader(tr("Authentication"), tab));
+    layout->addWidget(m_authButton, 0, Qt::AlignLeft);
     auto* statusForm = makeForm();
     statusForm->addRow(tr("Status:"), m_authStatus);
     layout->addLayout(statusForm);
@@ -379,10 +396,60 @@ QWidget* FooScrobblerSettingsPageWidget::createExclusionsTab()
 
 void FooScrobblerSettingsPageWidget::refreshAuthStatus()
 {
+    const Authenticator& authenticator = LastfmCore::instance().authenticator();
     const auto state = lastfmGetAuthState();
-    m_authStatus->setText(state.isAuthenticated
-                              ? tr("Authenticated as %1.").arg(toQt(state.username))
-                              : tr("User not authenticated, please authenticate from the Playback menu."));
+    const Authenticator::FlowStatus flow = authenticator.flowStatus();
+    m_authStatus->setText(state.isAuthenticated ? tr("Authenticated as %1.").arg(toQt(state.username))
+                                                : authFlowStatusText(flow));
+    if (state.isAuthenticated && lastfmApiKeyRejected())
+        m_authStatus->setText(tr("Last.fm rejected the API key. Pending scrobbles are kept."));
+
+    if (state.isAuthenticated)
+        m_authButton->setText(tr("Clear Authentication"));
+    else if (authFlowAwaitsCompletion(flow))
+        m_authButton->setText(tr("Complete Authentication"));
+    else
+        m_authButton->setText(tr("Authenticate"));
+    m_authButton->setEnabled(!authenticator.flowBusy());
+}
+
+void FooScrobblerSettingsPageWidget::onAuthButtonClicked()
+{
+    Authenticator& authenticator = LastfmCore::instance().authenticator();
+    if (lastfmIsAuthenticated())
+        authenticator.clearAuthentication();
+    else
+        authenticator.authenticateAsync();
+
+    refreshAuthStatus();
+}
+
+QString FooScrobblerSettingsPageWidget::authFlowStatusText(Authenticator::FlowStatus status) const
+{
+    switch (status)
+    {
+    case Authenticator::FlowStatus::Starting:
+        return tr("Contacting Last.fm...");
+    case Authenticator::FlowStatus::WaitingForBrowser:
+        return tr("Allow access in the browser, then complete authentication.");
+    case Authenticator::FlowStatus::Completing:
+        return tr("Completing authentication...");
+    case Authenticator::FlowStatus::StartFailed:
+        return tr("Failed to start authentication. Please try again.");
+    case Authenticator::FlowStatus::NotGranted:
+        return tr("Not authorized yet. Allow access in the browser.");
+    case Authenticator::FlowStatus::Expired:
+        return tr("Request expired. Allow access in the new browser page.");
+    case Authenticator::FlowStatus::CompletionFailed:
+        return tr("Could not complete authentication. Please try again.");
+    case Authenticator::FlowStatus::Failed:
+        return tr("Authentication failed. Please try again.");
+    case Authenticator::FlowStatus::Cleared:
+        return tr("Authentication cleared. Pending scrobbles are kept.");
+    case Authenticator::FlowStatus::Idle:
+        break;
+    }
+    return tr("User not authenticated.");
 }
 
 void FooScrobblerSettingsPageWidget::refreshDynamicSourcesEnabledState()
