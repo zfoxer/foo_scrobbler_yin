@@ -3,7 +3,7 @@
 A Last.fm scrobbler plugin for [fooyin](https://github.com/fooyin/fooyin), ported from
 [Foo Scrobbler](https://github.com/zfoxer/foo_scrobbler_mac) for foobar2000.
 
-Version 2.0.2 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
+Version 2.0.3 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
 
 This plugin links against fooyin, which is GPL-3.0; binaries built from this source are
 therefore subject to the GPL-3.0 when distributed.
@@ -29,18 +29,19 @@ Both describe the macOS build, but the scrobbling logic is the same code.
 
 - **fooyin 0.14.0 or later, built from source with development files** — see below
 - CMake 3.21 or newer
+- Python 3
 - Qt 6 (Core, Network, Widgets)
-- A C++23 compiler (tested with Clang 22 and GCC 14)
+- A C++23 compiler (tested with GCC 12 and 14, and Clang 22 and 23)
 - A Last.fm API account
 
 ### fooyin development files
 
 A fooyin installed from a package manager or Flatpak is **not sufficient**: those do not
 ship the headers and CMake files a plugin needs. fooyin must be built from source with
-`INSTALL_HEADERS=ON`, which is **off by default** (change **v0.14.0** to the latest stable version):
+`INSTALL_HEADERS=ON`, which is **off by default** (change **v0.15.1** to the latest stable version):
 
 ```bash
-git clone --branch v0.14.0 --single-branch https://github.com/fooyin/fooyin.git
+git clone --branch v0.15.1 --single-branch https://github.com/fooyin/fooyin.git
 cd fooyin
 cmake -B build -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DINSTALL_HEADERS=ON
 cmake --build build
@@ -57,8 +58,8 @@ export LASTFM_API_KEY='your-api-key'
 export LASTFM_API_SECRET='your-api-secret'
 ```
 
-They are read at configure time and compiled into the plugin. They are never cached in
-`CMakeCache.txt`; the build refuses to configure without them. Take care not to leak them
+They are read at configure time by `src/tools/gen_header.py` and compiled into the plugin.
+They are never cached in `CMakeCache.txt`; the build refuses to configure without them. Take care not to leak them
 accidentally, for example in public commits, logs, screenshots or copied shell output.
 
 ## Building
@@ -81,15 +82,24 @@ The credentials only need to be present when CMake itself re-runs.
 You can keep your built plugin lib (.so file) and use it with new fooyin installations
 without compiling fooyin after each new release, as long as the plugin API remains unchanged.
 
+## Prebuilt binary
+
+The [Releases](https://github.com/zfoxer/foo_scrobbler_yin/releases) page has a prebuilt
+x86_64 `fyplugin_foo_scrobbler_yin.so` for fooyin 0.15. Install it from Settings → Plugins →
+**Install…**, or copy it to `~/.local/lib/fooyin/plugins/` (Flatpak:
+`~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins/`). Outside Flatpak it needs glibc 2.34
+and Qt 6.4 or newer, as on Debian 12 and Ubuntu 24.04. No compiler or Last.fm credentials are
+needed.
+
 ## Usage
 
-Restart fooyin. **Foo Scrobbler** appears in the plugin list, and a **Last.fm** entry is added
-to the Playback menu.
+Restart fooyin. **Foo Scrobbler** appears in the plugin list. Once authenticated, it adds a
+**Last.fm** entry with **Suspend** to the Playback menu.
 
-1. Playback → Last.fm → **Authenticate**. A browser window opens, then grant access to your
-   Last.fm account following the instructions. This is needed only once.
-2. Confirm the result under Settings → Integrations → Foo Scrobbler → General, where
-   Status should read *Authenticated as …*.
+1. Settings → Integrations → Foo Scrobbler → General → **Authenticate**. A browser window
+   opens; allow access to your Last.fm account there. This is needed only once.
+2. Back in fooyin, click **Complete Authentication**. Status should then read
+   *Authenticated as …*.
 3. Play something! Tracks are submitted once they satisfy the playback rules.
 
 If you also use fooyin's built-in scrobbler, disable one of them (you know which one!)
@@ -99,7 +109,7 @@ since two authenticated scrobblers will submit duplicates.
 
 Settings → Integrations → Foo Scrobbler, in four tabs:
 
-- **General** — console log level, Playback menu visibility, authentication status
+- **General** — console log level, Playback menu visibility, authentication (Authenticate / Clear Authentication)
 - **Scrobbling** — Now Playing notifications, media-library-only submission, dynamic sources
 - **Tags** — the scripts used for artist, album artist, title, album and MusicBrainz track ID
 - **Exclusions** — regular expressions, script templates, and a free-form script expression
@@ -117,12 +127,12 @@ $if($stristr(%comment%,"Interview"),1,)
 
 ## How the port works
 
-The foobar2000 Foo Scrobbler sources are compiled with minor modifications. `shim/` implements
+The foobar2000 Foo Scrobbler sources are compiled with minor modifications. `src/shim/` implements
 the small part of the foobar2000 SDK they use — roughly thirty symbols — on top of fooyin and
 Qt, and CMake force-includes it into every translation unit with `-include`. The sources
 therefore never reference the shim, and remain shared with the macOS and Windows builds.
 
-Nothing in `shim/` is derived from the foobar2000 SDK; it was written from how this codebase
+Nothing in `src/shim/` is derived from the foobar2000 SDK; it was written from how this codebase
 calls the API.
 
 ## Related
@@ -136,6 +146,13 @@ calls the API.
 <summary><strong>Expand</strong></summary>
 
 <pre>
+2.0.3    2026-12-01
+Debounce NP dispatch when rapidly traversing tracks.
+Move the authentication flow launch to the Settings pane.
+Treat 10 & 26 Last.fm error codes as temporary.
+Omit the authentication URL from the console log.
+Generate the Last.fm credentials header with src/tools/gen_header.py, as on macOS.
+
 2.0.2    2026-10-23
 Port to new plugin and scripting APIs of fooyin v0.14.0.
 Resolve script fields like %artist% and %title% using fooyin internals.
