@@ -54,6 +54,8 @@ create_fooyin_plugin(
             src/fooscrobblerstatswindow.h
 )
 
+create_fooyin_plugin_bundle(foo_scrobbler_yin NAME foo_scrobbler_yin-${PROJECT_VERSION} FILES LICENSE README.md)
+
 target_include_directories(
     foo_scrobbler_yin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/shim ${CMAKE_CURRENT_SOURCE_DIR}/src
 )

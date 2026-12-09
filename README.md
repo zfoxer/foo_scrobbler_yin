@@ -1,9 +1,9 @@
 # Foo Scrobbler for fooyin
 
-A Last.fm scrobbler plugin for [fooyin](https://github.com/fooyin/fooyin), ported from
+A Last.fm and ListenBrainz scrobbler plugin for [fooyin](https://github.com/fooyin/fooyin), ported from
 [Foo Scrobbler](https://github.com/zfoxer/foo_scrobbler_mac) for foobar2000.
 
-Version 2.0.3 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
+Version 2.5.0 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
 
 This plugin links against fooyin, which is GPL-3.0; binaries built from this source are
 therefore subject to the GPL-3.0 when distributed.
@@ -22,33 +22,25 @@ Both describe the macOS build, but the scrobbling logic is the same code.
 - Accurate Now Playing handling, aligned with the Last.fm Scrobbling 2.0 API
 - Batch submission, per-scrobble backoff, rate-limit cooldown and daily budget
 - Radio stream and dynamic source support
+- ListenBrainz scrobbling and Last.fm statistics
 - Exclusion filtering by regular expression or FooScript expression
 - Configurable console logging
 
 ## Requirements
 
-- **fooyin 0.14.0 or later, built from source with development files** — see below
+- fooyin 0.16.0 or later
 - CMake 3.21 or newer
 - Python 3
-- Qt 6 (Core, Network, Widgets)
-- A C++23 compiler (tested with GCC 12 and 14, and Clang 22 and 23)
+- Qt 6.4 or newer (Core, Network, Widgets)
+- A C++23 compiler (tested with GCC 12 and 14, and Clang 23)
 - A Last.fm API account
 
-### fooyin development files
+### fooyin SDK
 
-A fooyin installed from a package manager or Flatpak is **not sufficient**: those do not
-ship the headers and CMake files a plugin needs. fooyin must be built from source with
-`INSTALL_HEADERS=ON`, which is **off by default** (change **v0.15.1** to the latest stable version):
+`sdk/` holds fooyin's official plugin SDK (0.16.0, Qt 6.4), so fooyin no longer needs to be
+built from source. At runtime the plugin uses the libraries of the installed fooyin.
 
-```bash
-git clone --branch v0.15.1 --single-branch https://github.com/fooyin/fooyin.git
-cd fooyin
-cmake -B build -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DINSTALL_HEADERS=ON
-cmake --build build
-cmake --install build
-```
-
-### Last.fm API credentials
+### Last.fm API key
 
 Visit <https://www.last.fm/api/account/create> to obtain an API key and
 shared secret, then export both:
@@ -67,17 +59,16 @@ accidentally, for example in public commits, logs, screenshots or copied shell o
 ```bash
 cmake -B build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_PREFIX_PATH="$HOME/.local" \
       -DCMAKE_INSTALL_PREFIX="$HOME/.local"
 cmake --build build
 cmake --install build
 ```
 
-Adjust both prefixes to wherever fooyin was installed. The plugin is installed to
-`<prefix>/lib/fooyin/plugins/`, which fooyin scans on startup, so no root access is needed.
+The plugin is installed to `<prefix>/lib/fooyin/plugins/`, which fooyin scans on startup, so no
+root access is needed.
 
 To rebuild after changing sources, `cmake --build build && cmake --install build` is enough.
-The credentials only need to be present when CMake itself re-runs.
+The API key and secret only need to be present when CMake itself re-runs.
 
 You can keep your built plugin lib (.so file) and use it with new fooyin installations
 without compiling fooyin after each new release, as long as the plugin API remains unchanged.
@@ -85,22 +76,24 @@ without compiling fooyin after each new release, as long as the plugin API remai
 ## Prebuilt binary
 
 The [Releases](https://github.com/zfoxer/foo_scrobbler_yin/releases) page has a prebuilt
-x86_64 `fyplugin_foo_scrobbler_yin.so` for fooyin 0.15. Install it from Settings → Plugins →
+x86_64 `fyplugin_foo_scrobbler_yin.so` for fooyin 0.16. Install it from Settings → Plugins →
 **Install…**, or copy it to `~/.local/lib/fooyin/plugins/` (Flatpak:
 `~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins/`). Outside Flatpak it needs glibc 2.34
-and Qt 6.4 or newer, as on Debian 12 and Ubuntu 24.04. No compiler or Last.fm credentials are
+and Qt 6.4 or newer, as on Debian 12 and Ubuntu 24.04. No compiler or Last.fm API key is
 needed.
 
 ## Usage
 
 Restart fooyin. **Foo Scrobbler** appears in the plugin list. Once authenticated, it adds a
-**Last.fm** entry with **Suspend** to the Playback menu.
+**Scrobbling** entry with **Pause scrobbling** and **Last.fm Statistics** to the Playback menu.
 
-1. Settings → Integrations → Foo Scrobbler → General → **Authenticate**. A browser window
+1. Settings → Integrations → Foo Scrobbler → Services → **Authenticate**. A browser window
    opens; allow access to your Last.fm account there. This is needed only once.
 2. Back in fooyin, click **Complete Authentication**. Status should then read
    *Authenticated as …*.
-3. Play something! Tracks are submitted once they satisfy the playback rules.
+3. For ListenBrainz, paste your user token from <https://listenbrainz.org/settings/> into
+   **User token** and click **Authenticate**.
+4. Play something! Tracks are submitted once they satisfy the playback rules.
 
 If you also use fooyin's built-in scrobbler, disable one of them (you know which one!)
 since two authenticated scrobblers will submit duplicates.
@@ -109,8 +102,8 @@ since two authenticated scrobblers will submit duplicates.
 
 Settings → Integrations → Foo Scrobbler, in four tabs:
 
-- **General** — console log level, Playback menu visibility, authentication (Authenticate / Clear Authentication)
-- **Scrobbling** — Now Playing notifications, media-library-only submission, dynamic sources
+- **Services** — Last.fm and ListenBrainz authentication (Authenticate / Clear Authentication)
+- **Scrobbling** — Now Playing notifications, media-library-only submission, dynamic sources, console log level, Playback menu visibility
 - **Tags** — the scripts used for artist, album artist, title, album and MusicBrainz track ID
 - **Exclusions** — regular expressions, script templates, and a free-form script expression
 
@@ -146,6 +139,12 @@ calls the API.
 <summary><strong>Expand</strong></summary>
 
 <pre>
+2.5.0    2026-12-09
+Add Last.fm stats support via the Playback menu -> Scrobbling -> Last.fm Statistics.
+Add ListenBrainz scrobbling support.
+Add handling of the new Last.fm error code 33 for methods with Pro requirement as temporary.
+Build against fooyin's official plugin SDK in sdk/, instead of a fooyin built from source.
+
 2.0.3    2026-12-01
 Debounce NP dispatch when rapidly traversing tracks.
 Move the authentication flow launch to the Settings pane.
