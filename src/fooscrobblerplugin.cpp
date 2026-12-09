@@ -8,6 +8,7 @@
 #include "fooscrobblerplugin.h"
 
 #include "fooscrobblersettingspage.h"
+#include "fooscrobblerstatswindow.h"
 
 #include "foobar_shim.h"
 
@@ -58,6 +59,11 @@ void FooScrobblerPlugin::initialise(const Fooyin::CorePluginContext& context)
 
     console::formatter banner;
     banner << FOOSCROBBLER_NAME << " " << FOOSCROBBLER_VERSION;
+
+    for (auto* handler : shim::initQuitHandlers())
+    {
+        handler->on_init();
+    }
 }
 
 void FooScrobblerPlugin::initialise(const Fooyin::GuiPluginContext& context)
@@ -78,7 +84,7 @@ void FooScrobblerPlugin::buildMenu()
     }
 
     auto* container = m_actionManager->createMenu("Fooyin.Menu.Playback.FooScrobbler");
-    container->menu()->setTitle(QStringLiteral("Last.fm"));
+    container->menu()->setTitle(QStringLiteral("Scrobbling"));
     playback->addMenu(container);
 
     for (auto* commands : shim::mainMenus())
@@ -122,12 +128,14 @@ void FooScrobblerPlugin::buildMenu()
         refresh();
     }
 
-    qCInfo(fooScrobblerLog) << "installed Last.fm menu from" << shim::mainMenus().size() << "command set(s)";
+    qCInfo(fooScrobblerLog) << "installed Scrobbling menu from" << shim::mainMenus().size() << "command set(s)";
 }
 
 void FooScrobblerPlugin::shutdown()
 {
     shim::setShuttingDown(true);
+
+    destroyStatsWindow();
 
     LastfmCore::instance().scrobbler().shutdown();
 

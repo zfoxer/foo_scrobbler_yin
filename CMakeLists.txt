@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     foo_scrobbler_yin
-    VERSION 2.0.3
+    VERSION 2.5.0
     DESCRIPTION "Foo Scrobbler for fooyin"
     LANGUAGES CXX
 )
@@ -11,24 +11,19 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/sdk/lib/cmake/fooyin/FooyinConfig.cmake")
+    list(PREPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/sdk")
+endif()
+
 find_package(Fooyin QUIET)
 if(NOT Fooyin_FOUND)
     message(FATAL_ERROR
-        "fooyin's development files were not found.\n"
-        "A normal fooyin install does not ship them: it must be built with INSTALL_HEADERS=ON.\n"
-        "  cmake -B build -DCMAKE_INSTALL_PREFIX=$ENV{HOME}/.local -DINSTALL_HEADERS=ON\n"
-        "  cmake --build build && cmake --install build\n"
-        "Then point this build at the same prefix with -DCMAKE_PREFIX_PATH=$ENV{HOME}/.local"
+        "fooyin's plugin SDK was not found in ${CMAKE_CURRENT_SOURCE_DIR}/sdk.\n"
+        "Download fooyin-sdk-<version>-linux-x64-qt6.4.tar.xz from the fooyin release and extract it there:\n"
+        "  tar -xJf fooyin-sdk-<version>-linux-x64-qt6.4.tar.xz -C sdk --strip-components=1"
     )
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Network Widgets)
-
-# fooyin_set_rpath() reads LIB_INSTALL_DIR, which the Fooyin package config does not set.
-# The resulting path is wrong because FOOYIN_PLUGIN_INSTALL_DIR is absolute, so the RPATH is
-# corrected on the target below.
-if(NOT DEFINED LIB_INSTALL_DIR)
-    set(LIB_INSTALL_DIR "lib/fooyin")
-endif()
 
 # ---- Compatibility shim ----
 # Implements the foobar2000 API surface on top of fooyin. Linked into the plugin so config
@@ -55,10 +50,9 @@ create_fooyin_plugin(
             src/fooscrobblerplugin.h
             src/fooscrobblersettingspage.cpp
             src/fooscrobblersettingspage.h
+            src/fooscrobblerstatswindow.cpp
+            src/fooscrobblerstatswindow.h
 )
-
-# Plugins install to <prefix>/lib/fooyin/plugins; the libraries are one level up.
-set_target_properties(foo_scrobbler_yin PROPERTIES INSTALL_RPATH "$ORIGIN/..")
 
 target_include_directories(
     foo_scrobbler_yin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/shim ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -90,6 +84,10 @@ add_library(
     src/lastfm_scrobbler.cpp
     src/lastfm_menu.cpp
     src/lastfm_no.cpp
+    src/lastfm_stats.cpp
+    src/listenbrainz.cpp
+    src/listenbrainz_client.cpp
+    src/scrobbling.cpp
 )
 
 # ---- Last.fm API credentials ----

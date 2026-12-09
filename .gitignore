@@ -29,6 +29,7 @@ Makefile
 *.o
 *.obj
 *.so
+!sdk/lib/fooyin/*.so
 *.dll
 *.dylib
 *.a

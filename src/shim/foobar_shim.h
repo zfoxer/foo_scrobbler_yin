@@ -248,6 +248,8 @@ class string_formatter
 using string_base = string8;
 } // namespace pfc
 
+#define PFC_string_formatter() ::pfc::string8()
+
 namespace console
 {
 class formatter
@@ -437,6 +439,8 @@ class abort_callback
 
     [[nodiscard]] virtual bool is_aborting() const = 0;
 
+    bool sleep_ex(double seconds) const;
+
     virtual handler_id add_handler(std::function<void()> handler) = 0;
     virtual void remove_handler(handler_id id) = 0;
 };
@@ -501,6 +505,8 @@ class abort_callback_impl : public abort_callback
 namespace fb2k
 {
 extern abort_callback_impl noAbort;
+
+abort_callback& mainAborter();
 } // namespace fb2k
 
 template <typename T> class service_ptr_t
@@ -582,6 +588,8 @@ class http_request
 
     void set_post_data(const void* data, std::size_t size, const char* contentType);
 
+    void add_header(const char* line);
+
     template <typename T> bool service_query_t(service_ptr_t<T>& out);
 
     void bindSelf(const std::shared_ptr<http_request>& self)
@@ -593,6 +601,7 @@ class http_request
     std::string m_method;
     QByteArray m_postData;
     std::string m_contentType;
+    std::vector<std::pair<QByteArray, QByteArray>> m_headers;
     std::weak_ptr<http_request> m_self;
 };
 

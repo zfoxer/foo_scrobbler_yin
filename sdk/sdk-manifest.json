@@ -1,0 +1,12 @@
+{
+    "fooyin_version": "0.16.0",
+    "fooyin_commit": "unknown",
+    "plugin_iid": "org.fooyin.fooyin.plugin/2",
+    "qt_version": "6.4.2",
+    "system": "Linux",
+    "distribution": "Ubuntu 24.04.5 LTS",
+    "architecture": "x64",
+    "compiler": "GNU",
+    "compiler_version": "13.3.0",
+    "build_type": "Release"
+}

@@ -30,7 +30,9 @@
 #include <algorithm>
 #include <cstdlib>
 #include <atomic>
+#include <chrono>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 Q_LOGGING_CATEGORY(fooScrobblerLog, "fy.fooscrobbler")
@@ -194,6 +196,10 @@ void flushSettings()
 void setShuttingDown(bool shuttingDown)
 {
     shuttingDownFlag().store(shuttingDown, std::memory_order_release);
+    if (shuttingDown && !fb2k::mainAborter().is_aborting())
+    {
+        static_cast<abort_callback_impl&>(fb2k::mainAborter()).set();
+    }
 }
 
 namespace detail
@@ -496,7 +502,31 @@ std::size_t utf8_decode_char(const char* input, unsigned& out, std::size_t avail
 namespace fb2k
 {
 abort_callback_impl noAbort;
+
+abort_callback& mainAborter()
+{
+    static abort_callback_impl aborter;
+    return aborter;
+}
 } // namespace fb2k
+
+bool abort_callback::sleep_ex(double seconds) const
+{
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                              std::chrono::duration<double>{seconds});
+    while (!is_aborting())
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline)
+        {
+            return true;
+        }
+        std::this_thread::sleep_for(
+            std::min<std::chrono::steady_clock::duration>(deadline - now, std::chrono::milliseconds{10}));
+    }
+    return false;
+}
 
 void file::read_string_raw(pfc::string8& out, const abort_callback&)
 {
@@ -525,6 +555,17 @@ void http_request::set_post_data(const void* data, std::size_t size, const char*
     m_contentType = contentType ? contentType : "";
 }
 
+void http_request::add_header(const char* line)
+{
+    const QByteArray header{line ? line : ""};
+    const qsizetype colon = header.indexOf(':');
+    if (colon <= 0)
+    {
+        return;
+    }
+    m_headers.emplace_back(header.left(colon).trimmed(), header.mid(colon + 1).trimmed());
+}
+
 file::ptr http_request::run_ex(const char* url, const abort_callback& abort)
 {
     if (!url || !*url)
@@ -536,6 +577,10 @@ file::ptr http_request::run_ex(const char* url, const abort_callback& abort)
     if (!m_contentType.empty())
     {
         request.setHeader(QNetworkRequest::ContentTypeHeader, QString::fromStdString(m_contentType));
+    }
+    for (const auto& [name, value] : m_headers)
+    {
+        request.setRawHeader(name, value);
     }
 
     request.setTransferTimeout(kTransferTimeout);

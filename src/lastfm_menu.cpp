@@ -8,18 +8,21 @@
 #include "lastfm_menu.h"
 #include "lastfm_state.h"
 #include "lastfm_settings.h"
+#include "lastfm_stats.h"
+#include "scrobbling.h"
 
 #include <foobar2000/SDK/foobar2000.h>
 
 static constexpr const char* kLastfmMenuGroup = "LastfmMenu";
 static constexpr const char* kLastfmSuspend = "Suspend";
+static constexpr const char* kLastfmStats = "Statistics";
 
 namespace
 {
 
 static bool playbackMenuVisible()
 {
-    return lastfm::settings::showPlaybackMenu() && lastfmIsAuthenticated();
+    return lastfm::settings::showPlaybackMenu() && scrobblingAnyAuthenticated();
 }
 
 class LastfmMenuGroup : public mainmenu_group_popup_v2
@@ -39,7 +42,7 @@ class LastfmMenuGroup : public mainmenu_group_popup_v2
     }
     void get_display_string(pfc::string_base& out) override
     {
-        out = "Last.fm";
+        out = "Scrobbling";
     }
     bool popup_condition() override
     {
@@ -61,6 +64,8 @@ const char* LastfmMenu::get_command(t_uint32 index)
     {
     case CMD_SUSPEND:
         return kLastfmSuspend;
+    case CMD_STATS:
+        return kLastfmStats;
     default:
         uBugCheck();
     }
@@ -73,6 +78,9 @@ void LastfmMenu::get_name(t_uint32 index, pfc::string_base& out)
     case CMD_SUSPEND:
         out = lastfmIsSuspended() ? "Resume scrobbling" : "Pause scrobbling";
         break;
+    case CMD_STATS:
+        out = "Last.fm Statistics";
+        break;
     default:
         uBugCheck();
     }
@@ -83,7 +91,10 @@ bool LastfmMenu::get_description(t_uint32 index, pfc::string_base& out)
     switch (index)
     {
     case CMD_SUSPEND:
-        out = "Suspend user from scrobbling.";
+        out = "Pause scrobbling to all services.";
+        return true;
+    case CMD_STATS:
+        out = "Show Last.fm statistics.";
         return true;
     default:
         return false;
@@ -103,10 +114,12 @@ t_uint32 LastfmMenu::get_sort_priority()
 bool LastfmMenu::get_display(t_uint32 index, pfc::string_base& text, uint32_t& flags)
 {
     flags = 0;
-    if (index != CMD_SUSPEND || !playbackMenuVisible())
+    if (!playbackMenuVisible())
         return false;
 
     get_name(index, text);
+    if (index == CMD_STATS && !lastfmIsAuthenticated())
+        flags = flag_disabled;
     return true;
 }
 
@@ -132,6 +145,9 @@ void LastfmMenu::execute(t_uint32 index, ctx_t)
         }
         break;
     }
+    case CMD_STATS:
+        lastfmShowStatsWindow();
+        break;
 
     default:
         uBugCheck();

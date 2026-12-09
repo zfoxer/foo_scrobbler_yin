@@ -12,6 +12,7 @@
 #include "lastfm_settings.h"
 #include "lastfm_state.h"
 #include "lastfm_web_api.h"
+#include "listenbrainz.h"
 
 #include <utils/settings/settingsmanager.h>
 
@@ -190,6 +191,14 @@ QString toQt(const std::string& value)
     return QString::fromStdString(value);
 }
 
+QString authenticatedStatusText(const std::string& user, std::size_t pending)
+{
+    QString text = QObject::tr("Authenticated as %1.").arg(toQt(user));
+    if (pending)
+        text += QObject::tr(" %1 pending.").arg(pending);
+    return text;
+}
+
 bool authFlowAwaitsCompletion(Authenticator::FlowStatus status)
 {
     return status == Authenticator::FlowStatus::WaitingForBrowser || status == Authenticator::FlowStatus::NotGranted ||
@@ -210,24 +219,26 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
     void reset() override;
 
   private:
-    QWidget* createGeneralTab();
+    QWidget* createServicesTab();
     QWidget* createScrobblingTab();
     QWidget* createTagsTab();
     QWidget* createExclusionsTab();
 
     void refreshAuthStatus();
     void onAuthButtonClicked();
+    void onListenBrainzButtonClicked();
     QString authFlowStatusText(Authenticator::FlowStatus status) const;
+    QString listenbrainzFlowStatusText(ListenBrainzFlow flow) const;
     void refreshTemplateCheckboxStates();
     void refreshDynamicSourcesEnabledState();
     void applyTemplate(std::size_t index);
 
-    // General
-    QLabel* m_consoleLabel;
-    QComboBox* m_consoleLevel;
-    QCheckBox* m_showPlaybackMenu;
     QLabel* m_authStatus;
     QPushButton* m_authButton;
+    QLabel* m_listenbrainzTokenLabel;
+    QLineEdit* m_listenbrainzToken;
+    QPushButton* m_listenbrainzButton;
+    QLabel* m_listenbrainzStatus;
     QTimer* m_authTimer;
 
     // Scrobbling
@@ -235,6 +246,9 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
     QCheckBox* m_onlyLibrary;
     QLabel* m_dynamicLabel;
     QComboBox* m_dynamicSources;
+    QLabel* m_consoleLabel;
+    QComboBox* m_consoleLevel;
+    QCheckBox* m_showPlaybackMenu;
 
     // Tags
     QLineEdit* m_artistTf;
@@ -254,12 +268,14 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
 };
 
 FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
-    : m_consoleLabel{new QLabel(tr("Log level:"), this)}, m_consoleLevel{new QComboBox(this)},
-      m_showPlaybackMenu{new QCheckBox(tr("Show Last.fm in the Playback menu"), this)}, m_authStatus{new QLabel(this)},
-      m_authButton{new QPushButton(tr("Authenticate"), this)}, m_authTimer{new QTimer(this)},
-      m_disableNowPlaying{new QCheckBox(tr("Disable Now Playing notifications"), this)},
+    : m_authStatus{new QLabel(this)}, m_authButton{new QPushButton(tr("Authenticate"), this)},
+      m_listenbrainzTokenLabel{new QLabel(tr("User token:"), this)}, m_listenbrainzToken{new QLineEdit(this)},
+      m_listenbrainzButton{new QPushButton(tr("Authenticate"), this)}, m_listenbrainzStatus{new QLabel(this)},
+      m_authTimer{new QTimer(this)}, m_disableNowPlaying{new QCheckBox(tr("Disable Now Playing notifications"), this)},
       m_onlyLibrary{new QCheckBox(tr("Only scrobble from media library"), this)},
       m_dynamicLabel{new QLabel(tr("Use:"), this)}, m_dynamicSources{new QComboBox(this)},
+      m_consoleLabel{new QLabel(tr("Log level:"), this)}, m_consoleLevel{new QComboBox(this)},
+      m_showPlaybackMenu{new QCheckBox(tr("Show Scrobbling in the Playback menu"), this)},
       m_artistTf{new QLineEdit(this)}, m_albumArtistTf{new QLineEdit(this)}, m_titleTf{new QLineEdit(this)},
       m_albumTf{new QLineEdit(this)}, m_mbidTf{new QLineEdit(this)},
       m_treatVariousArtists{new QCheckBox(tr("Treat \"Various Artists\" as empty for album artist"), this)},
@@ -267,12 +283,14 @@ FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
       m_excludeTf{new QLineEdit(this)}
 {
     auto* tabs = new QTabWidget(this);
-    tabs->addTab(createGeneralTab(), tr("General"));
+    tabs->addTab(createServicesTab(), tr("Services"));
     tabs->addTab(createScrobblingTab(), tr("Scrobbling"));
     tabs->addTab(createTagsTab(), tr("Tags"));
     tabs->addTab(createExclusionsTab(), tr("Exclusions"));
 
-    const int labelWidth = qMax(m_consoleLabel->sizeHint().width(), m_dynamicLabel->sizeHint().width());
+    const int labelWidth = qMax(m_listenbrainzTokenLabel->sizeHint().width(),
+                                qMax(m_consoleLabel->sizeHint().width(), m_dynamicLabel->sizeHint().width()));
+    m_listenbrainzTokenLabel->setMinimumWidth(labelWidth);
     m_consoleLabel->setMinimumWidth(labelWidth);
     m_dynamicLabel->setMinimumWidth(labelWidth);
 
@@ -283,35 +301,35 @@ FooScrobblerSettingsPageWidget::FooScrobblerSettingsPageWidget()
                      [this](bool /*checked*/) { refreshDynamicSourcesEnabledState(); });
 
     QObject::connect(m_authButton, &QPushButton::clicked, this, &FooScrobblerSettingsPageWidget::onAuthButtonClicked);
+    QObject::connect(m_listenbrainzButton, &QPushButton::clicked, this,
+                     &FooScrobblerSettingsPageWidget::onListenBrainzButtonClicked);
 
     m_authTimer->setInterval(1000);
     QObject::connect(m_authTimer, &QTimer::timeout, this, &FooScrobblerSettingsPageWidget::refreshAuthStatus);
     m_authTimer->start();
 }
 
-QWidget* FooScrobblerSettingsPageWidget::createGeneralTab()
+QWidget* FooScrobblerSettingsPageWidget::createServicesTab()
 {
     auto* tab = new QWidget(this);
     tab->setMaximumWidth(kContentWidth);
     auto* layout = new QVBoxLayout(tab);
 
-    layout->addWidget(makeHeader(tr("Console"), tab));
-    m_consoleLevel->addItem(tr("None"));
-    m_consoleLevel->addItem(tr("Basic"));
-    m_consoleLevel->addItem(tr("Debug"));
-    m_consoleLevel->setMinimumWidth(kPopupWidth);
-    auto* consoleForm = makeForm();
-    consoleForm->addRow(m_consoleLabel, m_consoleLevel);
-    layout->addLayout(consoleForm);
-
-    layout->addWidget(makeHeader(tr("Playback Menu"), tab));
-    layout->addWidget(m_showPlaybackMenu);
-
-    layout->addWidget(makeHeader(tr("Authentication"), tab));
+    layout->addWidget(makeHeader(tr("Last.fm"), tab));
     layout->addWidget(m_authButton, 0, Qt::AlignLeft);
     auto* statusForm = makeForm();
     statusForm->addRow(tr("Status:"), m_authStatus);
     layout->addLayout(statusForm);
+
+    layout->addWidget(makeHeader(tr("ListenBrainz"), tab));
+    m_listenbrainzToken->setEchoMode(QLineEdit::Password);
+    auto* tokenForm = makeForm();
+    tokenForm->addRow(m_listenbrainzTokenLabel, m_listenbrainzToken);
+    layout->addLayout(tokenForm);
+    layout->addWidget(m_listenbrainzButton, 0, Qt::AlignLeft);
+    auto* listenbrainzStatusForm = makeForm();
+    listenbrainzStatusForm->addRow(tr("Status:"), m_listenbrainzStatus);
+    layout->addLayout(listenbrainzStatusForm);
 
     layout->addStretch();
     return tab;
@@ -323,7 +341,7 @@ QWidget* FooScrobblerSettingsPageWidget::createScrobblingTab()
     tab->setMaximumWidth(kContentWidth);
     auto* layout = new QVBoxLayout(tab);
 
-    layout->addWidget(makeHeader(tr("Scrobbling"), tab));
+    layout->addWidget(makeHeader(tr("Submission Behavior"), tab));
     layout->addWidget(m_disableNowPlaying);
     layout->addWidget(m_onlyLibrary);
 
@@ -336,6 +354,18 @@ QWidget* FooScrobblerSettingsPageWidget::createScrobblingTab()
     auto* form = makeForm();
     form->addRow(m_dynamicLabel, m_dynamicSources);
     layout->addLayout(form);
+
+    layout->addWidget(makeHeader(tr("Console"), tab));
+    m_consoleLevel->addItem(tr("None"));
+    m_consoleLevel->addItem(tr("Basic"));
+    m_consoleLevel->addItem(tr("Debug"));
+    m_consoleLevel->setMinimumWidth(kPopupWidth);
+    auto* consoleForm = makeForm();
+    consoleForm->addRow(m_consoleLabel, m_consoleLevel);
+    layout->addLayout(consoleForm);
+
+    layout->addWidget(makeHeader(tr("Playback Menu"), tab));
+    layout->addWidget(m_showPlaybackMenu);
 
     layout->addStretch();
     return tab;
@@ -399,8 +429,9 @@ void FooScrobblerSettingsPageWidget::refreshAuthStatus()
     const Authenticator& authenticator = LastfmCore::instance().authenticator();
     const auto state = lastfmGetAuthState();
     const Authenticator::FlowStatus flow = authenticator.flowStatus();
-    m_authStatus->setText(state.isAuthenticated ? tr("Authenticated as %1.").arg(toQt(state.username))
-                                                : authFlowStatusText(flow));
+    m_authStatus->setText(state.isAuthenticated
+                              ? authenticatedStatusText(state.username, LastfmCore::instance().scrobbler().pendingCount())
+                              : authFlowStatusText(flow));
     if (state.isAuthenticated && lastfmApiKeyRejected())
         m_authStatus->setText(tr("Last.fm rejected the API key. Pending scrobbles are kept."));
 
@@ -411,6 +442,25 @@ void FooScrobblerSettingsPageWidget::refreshAuthStatus()
     else
         m_authButton->setText(tr("Authenticate"));
     m_authButton->setEnabled(!authenticator.flowBusy());
+
+    const bool listenbrainzAuthenticated = listenbrainzIsAuthenticated();
+    const ListenBrainzFlow listenbrainzFlowState = listenbrainzFlow();
+    m_listenbrainzStatus->setText(listenbrainzAuthenticated
+                                      ? authenticatedStatusText(listenbrainzUsername(), listenbrainzPendingCount())
+                                      : listenbrainzFlowStatusText(listenbrainzFlowState));
+
+    if (listenbrainzAuthenticated)
+        m_listenbrainzButton->setText(tr("Clear Authentication"));
+    else if (listenbrainzFlowState == ListenBrainzFlow::Idle || listenbrainzFlowState == ListenBrainzFlow::Cleared)
+        m_listenbrainzButton->setText(tr("Authenticate"));
+    else
+        m_listenbrainzButton->setText(tr("Complete Authentication"));
+
+    const bool listenbrainzChecking = listenbrainzFlowState == ListenBrainzFlow::Checking;
+    m_listenbrainzButton->setEnabled(!listenbrainzChecking);
+    m_listenbrainzToken->setEnabled(!listenbrainzAuthenticated && !listenbrainzChecking);
+    if (listenbrainzAuthenticated)
+        m_listenbrainzToken->clear();
 }
 
 void FooScrobblerSettingsPageWidget::onAuthButtonClicked()
@@ -420,6 +470,16 @@ void FooScrobblerSettingsPageWidget::onAuthButtonClicked()
         authenticator.clearAuthentication();
     else
         authenticator.authenticateAsync();
+
+    refreshAuthStatus();
+}
+
+void FooScrobblerSettingsPageWidget::onListenBrainzButtonClicked()
+{
+    if (listenbrainzIsAuthenticated())
+        listenbrainzClearAuthentication();
+    else
+        listenbrainzAuthenticate(m_listenbrainzToken->text().toStdString());
 
     refreshAuthStatus();
 }
@@ -447,6 +507,26 @@ QString FooScrobblerSettingsPageWidget::authFlowStatusText(Authenticator::FlowSt
     case Authenticator::FlowStatus::Cleared:
         return tr("Authentication cleared. Pending scrobbles are kept.");
     case Authenticator::FlowStatus::Idle:
+        break;
+    }
+    return tr("User not authenticated.");
+}
+
+QString FooScrobblerSettingsPageWidget::listenbrainzFlowStatusText(ListenBrainzFlow flow) const
+{
+    switch (flow)
+    {
+    case ListenBrainzFlow::AwaitingToken:
+        return tr("Paste your user token, then complete authentication.");
+    case ListenBrainzFlow::Checking:
+        return tr("Checking the user token...");
+    case ListenBrainzFlow::Rejected:
+        return tr("ListenBrainz rejected the user token.");
+    case ListenBrainzFlow::Failed:
+        return tr("Could not check the user token. Please try again.");
+    case ListenBrainzFlow::Cleared:
+        return tr("Authentication cleared. Pending scrobbles are kept.");
+    case ListenBrainzFlow::Idle:
         break;
     }
     return tr("User not authenticated.");
