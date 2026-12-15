@@ -7,6 +7,16 @@
 
 #include "lastfm_core.h"
 
+static cfg_string cfgLastfmPendingScrobbles("PendingScrobbles", "");
+
+static cfg_int cfgLastfmDailyBudget("DailyBudget",
+                                    900 // default to revise if needed
+);
+
+static cfg_int cfgLastfmScrobblesToday("ScrobblesToday", 0);
+
+static cfg_int cfgLastfmDayStamp("DayStamp", 0);
+
 LastfmCore& LastfmCore::instance()
 {
     static LastfmCore g;
@@ -14,7 +24,8 @@ LastfmCore& LastfmCore::instance()
 }
 
 LastfmCore::LastfmCore()
-    : m_client(), m_scrobbler(m_client),
+    : m_client(), m_scrobbler(m_client, {cfgLastfmPendingScrobbles, cfgLastfmDailyBudget, cfgLastfmScrobblesToday,
+                                         cfgLastfmDayStamp}),
       m_authenticator(m_client, m_scrobbler) // LastfmClient implements ILastfmAuthApi
 {
 }

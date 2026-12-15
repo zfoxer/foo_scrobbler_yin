@@ -70,21 +70,21 @@ target_link_libraries(foo_scrobbler_yin PRIVATE foo_scrobbler_yin_core)
 
 add_library(
     foo_scrobbler_yin_core OBJECT
-    src/lastfm_worker.cpp
-    src/lastfm_queue.cpp
+    src/scrobble_worker.cpp
+    src/scrobble_queue.cpp
     src/lastfm_web_api.cpp
     src/lastfm_client.cpp
-    src/lastfm_util.cpp
+    src/util.cpp
     src/debug.cpp
     src/lastfm_core.cpp
     src/lastfm_state.cpp
     src/lastfm_auth.cpp
     src/lastfm_authenticator.cpp
-    src/lastfm_tracker.cpp
-    src/lastfm_settings.cpp
-    src/lastfm_exclusion_filters.cpp
-    src/lastfm_scrobbler.cpp
-    src/lastfm_menu.cpp
+    src/playback_tracker.cpp
+    src/settings.cpp
+    src/exclusion_filters.cpp
+    src/scrobble_pipeline.cpp
+    src/scrobbling_menu.cpp
     src/lastfm_no.cpp
     src/lastfm_stats.cpp
     src/listenbrainz.cpp

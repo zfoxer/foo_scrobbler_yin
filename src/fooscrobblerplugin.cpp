@@ -55,7 +55,7 @@ void FooScrobblerPlugin::initialise(const Fooyin::CorePluginContext& context)
 
     qCInfo(fooScrobblerLog) << "bridged" << shim::playCallbacks().size() << "playback callback(s)";
 
-    lastfmSyncLogLevelFromPrefs();
+    syncLogLevelFromPrefs();
 
     console::formatter banner;
     banner << FOOSCROBBLER_NAME << " " << FOOSCROBBLER_VERSION;

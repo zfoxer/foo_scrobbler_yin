@@ -1,20 +1,20 @@
 //
-//  lastfm_menu.cpp
+//  scrobbling_menu.cpp
 //  foo_scrobbler_mac
 //
 //  (c) 2025-2026 by Konstantinos Kyriakopoulos
 //
 
-#include "lastfm_menu.h"
+#include "scrobbling_menu.h"
 #include "lastfm_state.h"
-#include "lastfm_settings.h"
+#include "settings.h"
 #include "lastfm_stats.h"
 #include "scrobbling.h"
 
 #include <foobar2000/SDK/foobar2000.h>
 
-static constexpr const char* kLastfmMenuGroup = "LastfmMenu";
-static constexpr const char* kLastfmSuspend = "Suspend";
+static constexpr const char* kScrobblingMenuGroup = "LastfmMenu";
+static constexpr const char* kScrobblingSuspend = "Suspend";
 static constexpr const char* kLastfmStats = "Statistics";
 
 namespace
@@ -22,15 +22,15 @@ namespace
 
 static bool playbackMenuVisible()
 {
-    return lastfm::settings::showPlaybackMenu() && scrobblingAnyAuthenticated();
+    return foo_scrobbler::settings::showPlaybackMenu() && scrobblingAnyAuthenticated();
 }
 
-class LastfmMenuGroup : public mainmenu_group_popup_v2
+class ScrobblingMenuGroup : public mainmenu_group_popup_v2
 {
   public:
     const char* get_id() override
     {
-        return kLastfmMenuGroup;
+        return kScrobblingMenuGroup;
     }
     const char* get_parent() override
     {
@@ -50,20 +50,20 @@ class LastfmMenuGroup : public mainmenu_group_popup_v2
     }
 };
 
-FB2K_SERVICE_FACTORY(LastfmMenuGroup);
+FB2K_SERVICE_FACTORY(ScrobblingMenuGroup);
 } // namespace
 
-t_uint32 LastfmMenu::get_command_count()
+t_uint32 ScrobblingMenu::get_command_count()
 {
     return CMD_COUNT;
 }
 
-const char* LastfmMenu::get_command(t_uint32 index)
+const char* ScrobblingMenu::get_command(t_uint32 index)
 {
     switch (index)
     {
     case CMD_SUSPEND:
-        return kLastfmSuspend;
+        return kScrobblingSuspend;
     case CMD_STATS:
         return kLastfmStats;
     default:
@@ -71,12 +71,12 @@ const char* LastfmMenu::get_command(t_uint32 index)
     }
 }
 
-void LastfmMenu::get_name(t_uint32 index, pfc::string_base& out)
+void ScrobblingMenu::get_name(t_uint32 index, pfc::string_base& out)
 {
     switch (index)
     {
     case CMD_SUSPEND:
-        out = lastfmIsSuspended() ? "Resume scrobbling" : "Pause scrobbling";
+        out = scrobblingIsPaused() ? "Resume scrobbling" : "Pause scrobbling";
         break;
     case CMD_STATS:
         out = "Last.fm Statistics";
@@ -86,7 +86,7 @@ void LastfmMenu::get_name(t_uint32 index, pfc::string_base& out)
     }
 }
 
-bool LastfmMenu::get_description(t_uint32 index, pfc::string_base& out)
+bool ScrobblingMenu::get_description(t_uint32 index, pfc::string_base& out)
 {
     switch (index)
     {
@@ -101,17 +101,17 @@ bool LastfmMenu::get_description(t_uint32 index, pfc::string_base& out)
     }
 }
 
-const char* LastfmMenu::get_parent()
+const char* ScrobblingMenu::get_parent()
 {
-    return kLastfmMenuGroup;
+    return kScrobblingMenuGroup;
 }
 
-t_uint32 LastfmMenu::get_sort_priority()
+t_uint32 ScrobblingMenu::get_sort_priority()
 {
     return sort_priority_dontcare;
 }
 
-bool LastfmMenu::get_display(t_uint32 index, pfc::string_base& text, uint32_t& flags)
+bool ScrobblingMenu::get_display(t_uint32 index, pfc::string_base& text, uint32_t& flags)
 {
     flags = 0;
     if (!playbackMenuVisible())
@@ -123,15 +123,15 @@ bool LastfmMenu::get_display(t_uint32 index, pfc::string_base& text, uint32_t& f
     return true;
 }
 
-void LastfmMenu::execute(t_uint32 index, ctx_t)
+void ScrobblingMenu::execute(t_uint32 index, ctx_t)
 {
     switch (index)
     {
     case CMD_SUSPEND:
     {
-        if (lastfmIsSuspended())
+        if (scrobblingIsPaused())
         {
-            lastfmClearSuspension();
+            scrobblingResume();
 
             // The tracker notices the resume on its next playback tick and re-sends
             // Now Playing for the current track (NP-only path).
@@ -141,7 +141,7 @@ void LastfmMenu::execute(t_uint32 index, ctx_t)
         }
         else
         {
-            lastfmSuspendCurrentUser();
+            scrobblingPause();
         }
         break;
     }
@@ -154,4 +154,4 @@ void LastfmMenu::execute(t_uint32 index, ctx_t)
     }
 }
 
-static mainmenu_commands_factory_t<LastfmMenu> lastfmMenuFactory;
+static mainmenu_commands_factory_t<ScrobblingMenu> scrobblingMenuFactory;

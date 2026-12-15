@@ -9,7 +9,7 @@
 
 #include "debug.h"
 #include "lastfm_core.h"
-#include "lastfm_settings.h"
+#include "settings.h"
 #include "lastfm_state.h"
 #include "lastfm_web_api.h"
 #include "listenbrainz.h"
@@ -50,12 +50,12 @@ struct ExclusionTemplate
 // Exclusion templates. $stricmp for an exact match, $stristr for "contains"
 // (already case-insensitive, so no $lower is needed).
 const std::array<ExclusionTemplate, 3> kTemplates{{
-    {"Genre is:", "%genre%", false, lastfm::settings::excludedGenreTemplateValueList,
-     lastfm::settings::setExcludedGenreTemplateValueList},
+    {"Genre is:", "%genre%", false, foo_scrobbler::settings::excludedGenreTemplateValueList,
+     foo_scrobbler::settings::setExcludedGenreTemplateValueList},
     {"Path contains:", "$if2(%path%,) $if2(%foo_scrobbler_path%,)", true,
-     lastfm::settings::excludedPathTemplateValueList, lastfm::settings::setExcludedPathTemplateValueList},
-    {"Comment contains:", "%comment%", true, lastfm::settings::excludedCommentTemplateValueList,
-     lastfm::settings::setExcludedCommentTemplateValueList},
+     foo_scrobbler::settings::excludedPathTemplateValueList, foo_scrobbler::settings::setExcludedPathTemplateValueList},
+    {"Comment contains:", "%comment%", true, foo_scrobbler::settings::excludedCommentTemplateValueList,
+     foo_scrobbler::settings::setExcludedCommentTemplateValueList},
 }};
 
 std::string trimCopy(const std::string& in)
@@ -199,11 +199,13 @@ QString authenticatedStatusText(const std::string& user, std::size_t pending)
     return text;
 }
 
-bool authFlowAwaitsCompletion(Authenticator::FlowStatus status)
+bool authFlowAwaitsCompletion(LastfmAuthenticator::FlowStatus status)
 {
-    return status == Authenticator::FlowStatus::WaitingForBrowser || status == Authenticator::FlowStatus::NotGranted ||
-           status == Authenticator::FlowStatus::Expired || status == Authenticator::FlowStatus::CompletionFailed ||
-           status == Authenticator::FlowStatus::Completing;
+    return status == LastfmAuthenticator::FlowStatus::WaitingForBrowser ||
+           status == LastfmAuthenticator::FlowStatus::NotGranted ||
+           status == LastfmAuthenticator::FlowStatus::Expired ||
+           status == LastfmAuthenticator::FlowStatus::CompletionFailed ||
+           status == LastfmAuthenticator::FlowStatus::Completing;
 }
 } // namespace
 
@@ -227,7 +229,7 @@ class FooScrobblerSettingsPageWidget : public Fooyin::SettingsPageWidget
     void refreshAuthStatus();
     void onAuthButtonClicked();
     void onListenBrainzButtonClicked();
-    QString authFlowStatusText(Authenticator::FlowStatus status) const;
+    QString authFlowStatusText(LastfmAuthenticator::FlowStatus status) const;
     QString listenbrainzFlowStatusText(ListenBrainzFlow flow) const;
     void refreshTemplateCheckboxStates();
     void refreshDynamicSourcesEnabledState();
@@ -426,9 +428,9 @@ QWidget* FooScrobblerSettingsPageWidget::createExclusionsTab()
 
 void FooScrobblerSettingsPageWidget::refreshAuthStatus()
 {
-    const Authenticator& authenticator = LastfmCore::instance().authenticator();
+    const LastfmAuthenticator& authenticator = LastfmCore::instance().authenticator();
     const auto state = lastfmGetAuthState();
-    const Authenticator::FlowStatus flow = authenticator.flowStatus();
+    const LastfmAuthenticator::FlowStatus flow = authenticator.flowStatus();
     m_authStatus->setText(state.isAuthenticated
                               ? authenticatedStatusText(state.username, LastfmCore::instance().scrobbler().pendingCount())
                               : authFlowStatusText(flow));
@@ -465,7 +467,7 @@ void FooScrobblerSettingsPageWidget::refreshAuthStatus()
 
 void FooScrobblerSettingsPageWidget::onAuthButtonClicked()
 {
-    Authenticator& authenticator = LastfmCore::instance().authenticator();
+    LastfmAuthenticator& authenticator = LastfmCore::instance().authenticator();
     if (lastfmIsAuthenticated())
         authenticator.clearAuthentication();
     else
@@ -484,29 +486,29 @@ void FooScrobblerSettingsPageWidget::onListenBrainzButtonClicked()
     refreshAuthStatus();
 }
 
-QString FooScrobblerSettingsPageWidget::authFlowStatusText(Authenticator::FlowStatus status) const
+QString FooScrobblerSettingsPageWidget::authFlowStatusText(LastfmAuthenticator::FlowStatus status) const
 {
     switch (status)
     {
-    case Authenticator::FlowStatus::Starting:
+    case LastfmAuthenticator::FlowStatus::Starting:
         return tr("Contacting Last.fm...");
-    case Authenticator::FlowStatus::WaitingForBrowser:
+    case LastfmAuthenticator::FlowStatus::WaitingForBrowser:
         return tr("Allow access in the browser, then complete authentication.");
-    case Authenticator::FlowStatus::Completing:
+    case LastfmAuthenticator::FlowStatus::Completing:
         return tr("Completing authentication...");
-    case Authenticator::FlowStatus::StartFailed:
+    case LastfmAuthenticator::FlowStatus::StartFailed:
         return tr("Failed to start authentication. Please try again.");
-    case Authenticator::FlowStatus::NotGranted:
+    case LastfmAuthenticator::FlowStatus::NotGranted:
         return tr("Not authorized yet. Allow access in the browser.");
-    case Authenticator::FlowStatus::Expired:
+    case LastfmAuthenticator::FlowStatus::Expired:
         return tr("Request expired. Allow access in the new browser page.");
-    case Authenticator::FlowStatus::CompletionFailed:
+    case LastfmAuthenticator::FlowStatus::CompletionFailed:
         return tr("Could not complete authentication. Please try again.");
-    case Authenticator::FlowStatus::Failed:
+    case LastfmAuthenticator::FlowStatus::Failed:
         return tr("Authentication failed. Please try again.");
-    case Authenticator::FlowStatus::Cleared:
+    case LastfmAuthenticator::FlowStatus::Cleared:
         return tr("Authentication cleared. Pending scrobbles are kept.");
-    case Authenticator::FlowStatus::Idle:
+    case LastfmAuthenticator::FlowStatus::Idle:
         break;
     }
     return tr("User not authenticated.");
@@ -572,7 +574,7 @@ void FooScrobblerSettingsPageWidget::applyTemplate(std::size_t index)
     }
 
     m_excludeTf->setText(toQt(tf));
-    lastfm::settings::setExcludedTitleFormatExpression(tf);
+    foo_scrobbler::settings::setExcludedTitleFormatExpression(tf);
 
     QSignalBlocker blocker{m_templateChecks[index]};
     m_templateChecks[index]->setChecked(enabled);
@@ -580,26 +582,26 @@ void FooScrobblerSettingsPageWidget::applyTemplate(std::size_t index)
 
 void FooScrobblerSettingsPageWidget::load()
 {
-    m_consoleLevel->setCurrentIndex(lastfm::settings::consoleLevel());
-    m_showPlaybackMenu->setChecked(lastfm::settings::showPlaybackMenu());
+    m_consoleLevel->setCurrentIndex(foo_scrobbler::settings::consoleLevel());
+    m_showPlaybackMenu->setChecked(foo_scrobbler::settings::showPlaybackMenu());
     refreshAuthStatus();
 
-    m_disableNowPlaying->setChecked(lastfm::settings::disableNowPlaying());
-    m_onlyLibrary->setChecked(lastfm::settings::onlyScrobbleFromMediaLibrary());
-    m_dynamicSources->setCurrentIndex(lastfm::settings::configuredDynamicSourcesMode());
+    m_disableNowPlaying->setChecked(foo_scrobbler::settings::disableNowPlaying());
+    m_onlyLibrary->setChecked(foo_scrobbler::settings::onlyScrobbleFromMediaLibrary());
+    m_dynamicSources->setCurrentIndex(foo_scrobbler::settings::configuredDynamicSourcesMode());
     refreshDynamicSourcesEnabledState();
 
-    m_artistTf->setText(toQt(lastfm::settings::artistTitleFormat()));
-    m_albumArtistTf->setText(toQt(lastfm::settings::albumArtistTitleFormat()));
-    m_titleTf->setText(toQt(lastfm::settings::titleTitleFormat()));
-    m_albumTf->setText(toQt(lastfm::settings::albumTitleFormat()));
-    m_mbidTf->setText(toQt(lastfm::settings::mbidTitleFormat()));
-    m_treatVariousArtists->setChecked(lastfm::settings::treatVariousArtistsAsEmpty());
+    m_artistTf->setText(toQt(foo_scrobbler::settings::artistTitleFormat()));
+    m_albumArtistTf->setText(toQt(foo_scrobbler::settings::albumArtistTitleFormat()));
+    m_titleTf->setText(toQt(foo_scrobbler::settings::titleTitleFormat()));
+    m_albumTf->setText(toQt(foo_scrobbler::settings::albumTitleFormat()));
+    m_mbidTf->setText(toQt(foo_scrobbler::settings::mbidTitleFormat()));
+    m_treatVariousArtists->setChecked(foo_scrobbler::settings::treatVariousArtistsAsEmpty());
 
-    m_excludeArtists->setText(toQt(lastfm::settings::excludedArtistsPatternList()));
-    m_excludeTitles->setText(toQt(lastfm::settings::excludedTitlesPatternList()));
-    m_excludeAlbums->setText(toQt(lastfm::settings::excludedAlbumsPatternList()));
-    m_excludeTf->setText(toQt(lastfm::settings::excludedTitleFormatExpression()));
+    m_excludeArtists->setText(toQt(foo_scrobbler::settings::excludedArtistsPatternList()));
+    m_excludeTitles->setText(toQt(foo_scrobbler::settings::excludedTitlesPatternList()));
+    m_excludeAlbums->setText(toQt(foo_scrobbler::settings::excludedAlbumsPatternList()));
+    m_excludeTf->setText(toQt(foo_scrobbler::settings::excludedTitleFormatExpression()));
 
     for (std::size_t i{0}; i < kTemplates.size(); ++i)
     {
@@ -610,31 +612,31 @@ void FooScrobblerSettingsPageWidget::load()
 
 void FooScrobblerSettingsPageWidget::apply()
 {
-    lastfm::settings::setConsoleLevel(m_consoleLevel->currentIndex());
-    lastfm::settings::setShowPlaybackMenu(m_showPlaybackMenu->isChecked());
+    foo_scrobbler::settings::setConsoleLevel(m_consoleLevel->currentIndex());
+    foo_scrobbler::settings::setShowPlaybackMenu(m_showPlaybackMenu->isChecked());
 
-    lastfm::settings::setDisableNowPlaying(m_disableNowPlaying->isChecked());
-    lastfm::settings::setOnlyScrobbleFromMediaLibrary(m_onlyLibrary->isChecked());
-    lastfm::settings::setDynamicSourcesMode(m_dynamicSources->currentIndex());
+    foo_scrobbler::settings::setDisableNowPlaying(m_disableNowPlaying->isChecked());
+    foo_scrobbler::settings::setOnlyScrobbleFromMediaLibrary(m_onlyLibrary->isChecked());
+    foo_scrobbler::settings::setDynamicSourcesMode(m_dynamicSources->currentIndex());
 
-    lastfm::settings::setArtistTitleFormat(m_artistTf->text().toStdString());
-    lastfm::settings::setAlbumArtistTitleFormat(m_albumArtistTf->text().toStdString());
-    lastfm::settings::setTitleTitleFormat(m_titleTf->text().toStdString());
-    lastfm::settings::setAlbumTitleFormat(m_albumTf->text().toStdString());
-    lastfm::settings::setMbidTitleFormat(m_mbidTf->text().toStdString());
-    lastfm::settings::setTreatVariousArtistsAsEmpty(m_treatVariousArtists->isChecked());
+    foo_scrobbler::settings::setArtistTitleFormat(m_artistTf->text().toStdString());
+    foo_scrobbler::settings::setAlbumArtistTitleFormat(m_albumArtistTf->text().toStdString());
+    foo_scrobbler::settings::setTitleTitleFormat(m_titleTf->text().toStdString());
+    foo_scrobbler::settings::setAlbumTitleFormat(m_albumTf->text().toStdString());
+    foo_scrobbler::settings::setMbidTitleFormat(m_mbidTf->text().toStdString());
+    foo_scrobbler::settings::setTreatVariousArtistsAsEmpty(m_treatVariousArtists->isChecked());
 
-    lastfm::settings::setExcludedArtistsPatternList(m_excludeArtists->text().toStdString());
-    lastfm::settings::setExcludedTitlesPatternList(m_excludeTitles->text().toStdString());
-    lastfm::settings::setExcludedAlbumsPatternList(m_excludeAlbums->text().toStdString());
-    lastfm::settings::setExcludedTitleFormatExpression(m_excludeTf->text().toStdString());
+    foo_scrobbler::settings::setExcludedArtistsPatternList(m_excludeArtists->text().toStdString());
+    foo_scrobbler::settings::setExcludedTitlesPatternList(m_excludeTitles->text().toStdString());
+    foo_scrobbler::settings::setExcludedAlbumsPatternList(m_excludeAlbums->text().toStdString());
+    foo_scrobbler::settings::setExcludedTitleFormatExpression(m_excludeTf->text().toStdString());
 
     for (std::size_t i{0}; i < kTemplates.size(); ++i)
     {
         kTemplates[i].setValue(m_templateFields[i]->text().toStdString());
     }
 
-    lastfmSyncLogLevelFromPrefs();
+    syncLogLevelFromPrefs();
 }
 
 void FooScrobblerSettingsPageWidget::reset()
