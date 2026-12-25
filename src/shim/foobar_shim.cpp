@@ -21,6 +21,7 @@
 #include <QMessageBox>
 #include <QCryptographicHash>
 #include <QEventLoop>
+#include <QFile>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -32,6 +33,8 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <stdexcept>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -496,6 +499,32 @@ std::size_t utf8_decode_char(const char* input, unsigned& out, std::size_t avail
     out = code;
     return length;
 }
+
+int stricmp_ascii(const char* lhs, const char* rhs)
+{
+    const auto* a = reinterpret_cast<const unsigned char*>(lhs ? lhs : "");
+    const auto* b = reinterpret_cast<const unsigned char*>(rhs ? rhs : "");
+    for (;; ++a, ++b)
+    {
+        const int ca = (*a >= 'A' && *a <= 'Z') ? *a + ('a' - 'A') : *a;
+        const int cb = (*b >= 'A' && *b <= 'Z') ? *b + ('a' - 'A') : *b;
+        if (ca != cb || ca == 0)
+        {
+            return ca - cb;
+        }
+    }
+}
+
+string_extension::string_extension(const char* path)
+{
+    const std::string_view text{path ? path : ""};
+    const std::size_t slash = text.find_last_of("/\\");
+    const std::size_t dot = text.find_last_of('.');
+    if (dot != std::string_view::npos && (slash == std::string_view::npos || dot > slash))
+    {
+        m_extension = std::string{text.substr(dot + 1)};
+    }
+}
 } // namespace pfc
 
 // ---- HTTP ----
@@ -538,6 +567,39 @@ void file::read_string_raw(pfc::string8& out, const abort_callback&)
 
     out = pfc::string8{std::string{m_body.constData(), static_cast<std::size_t>(m_body.size())}};
     m_consumed = true;
+}
+
+bool file::service_query_t(http_reply::ptr& out) const
+{
+    out = http_reply::ptr{std::make_shared<http_reply>(m_status)};
+    return true;
+}
+
+void file::read_object(void* buffer, t_size bytes, const abort_callback&)
+{
+    if (!m_device ||
+        m_device->read(static_cast<char*>(buffer), static_cast<qint64>(bytes)) != static_cast<qint64>(bytes))
+    {
+        throw std::runtime_error{"File read failed"};
+    }
+}
+
+void file::seek(t_uint64 position, const abort_callback&)
+{
+    if (!m_device || !m_device->seek(static_cast<qint64>(position)))
+    {
+        throw std::runtime_error{"File seek failed"};
+    }
+}
+
+void filesystem::g_open_read(file_ptr& out, const char* path, const abort_callback&)
+{
+    auto device = std::make_shared<QFile>(QString::fromUtf8(path ? path : ""));
+    if (!device->open(QIODevice::ReadOnly))
+    {
+        throw std::runtime_error{"File open failed"};
+    }
+    out = file_ptr{std::make_shared<file>(std::move(device))};
 }
 
 namespace
@@ -640,7 +702,16 @@ file::ptr http_request::run_ex(const char* url, const abort_callback& abort)
         return {};
     }
 
-    return file::ptr{std::make_shared<file>(body)};
+    const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray reason = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toByteArray();
+    const bool http2 = reply->attribute(QNetworkRequest::Http2WasUsedAttribute).toBool();
+    std::string status = (http2 ? "HTTP/2 " : "HTTP/1.1 ") + std::to_string(code);
+    if (!reason.isEmpty())
+    {
+        status += " " + reason.toStdString();
+    }
+
+    return file::ptr{std::make_shared<file>(body, std::move(status))};
 }
 
 http_request::ptr http_client::create_request(const char* method)

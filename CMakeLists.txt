@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     foo_scrobbler_yin
-    VERSION 2.5.0
+    VERSION 2.5.3
     DESCRIPTION "Foo Scrobbler for fooyin"
     LANGUAGES CXX
 )
@@ -89,6 +89,8 @@ add_library(
     src/lastfm_stats.cpp
     src/listenbrainz.cpp
     src/listenbrainz_client.cpp
+    src/listenbrainz_stats.cpp
+    src/scrobble_stats.cpp
     src/scrobbling.cpp
 )
 

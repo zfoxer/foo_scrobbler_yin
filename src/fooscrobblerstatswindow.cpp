@@ -1,6 +1,6 @@
 #include "fooscrobblerstatswindow.h"
 
-#include "lastfm_stats.h"
+#include "scrobble_stats.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -26,6 +26,8 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <map>
+#include <string>
 #include <vector>
 
 namespace FooScrobbler
@@ -73,7 +75,7 @@ class FooScrobblerStatsWindow : public QWidget
     Q_OBJECT
 
   public:
-    explicit FooScrobblerStatsWindow(QWidget* parent);
+    FooScrobblerStatsWindow(ScrobbleStats& stats, QWidget* parent);
 
     void reload();
 
@@ -87,32 +89,33 @@ class FooScrobblerStatsWindow : public QWidget
     void fitColumns();
     int columnEdgeAt(int x) const;
 
+    ScrobbleStats& m_stats;
     QTabBar* m_tabs;
     QComboBox* m_period;
     QTreeWidget* m_table;
-    std::vector<LastfmStatsRow> m_rows;
+    std::vector<StatsRow> m_rows;
     bool m_fitPending{true};
     int m_dragColumn{-1};
     int m_dragOrigin{0};
     int m_dragWidth{0};
 };
 
-FooScrobblerStatsWindow::FooScrobblerStatsWindow(QWidget* parent)
-    : QWidget{parent, Qt::Window}, m_tabs{new QTabBar(this)}, m_period{new QComboBox(this)},
+FooScrobblerStatsWindow::FooScrobblerStatsWindow(ScrobbleStats& stats, QWidget* parent)
+    : QWidget{parent, Qt::Window}, m_stats{stats}, m_tabs{new QTabBar(this)}, m_period{new QComboBox(this)},
       m_table{new QTreeWidget(this)}
 {
-    setWindowTitle(tr("Last.fm Statistics"));
+    setWindowTitle(QString::fromStdString(m_stats.name + " Statistics"));
     setAttribute(Qt::WA_QuitOnClose, false);
     setMinimumSize(kWidth, kHeight);
     resize(kWidth, kHeight);
 
-    for (const auto& tab : LASTFM_STATS_TABS)
+    for (const auto& tab : STATS_TABS)
         m_tabs->addTab(QString::fromUtf8(tab[0]));
     m_tabs->setDrawBase(false);
     m_tabs->setExpanding(false);
 
-    for (const auto& period : LASTFM_STATS_PERIODS)
-        m_period->addItem(QString::fromUtf8(period[1]));
+    for (const auto& period : m_stats.periods)
+        m_period->addItem(QString::fromUtf8(period.label));
 
     auto* refresh = new QPushButton(tr("Refresh"), this);
 
@@ -141,7 +144,7 @@ FooScrobblerStatsWindow::FooScrobblerStatsWindow(QWidget* parent)
 
     auto* credit = new QLabel(this);
     credit->setText(QStringLiteral("<a href=\"%1\">%2</a>")
-                        .arg(QString::fromUtf8(LASTFM_STATS_CREDIT[1]), QString::fromUtf8(LASTFM_STATS_CREDIT[0])));
+                        .arg(QString::fromUtf8(m_stats.creditUrl), QString::fromUtf8(m_stats.credit)));
     credit->setTextFormat(Qt::RichText);
     credit->setOpenExternalLinks(true);
     QFont font = credit->font();
@@ -168,7 +171,7 @@ FooScrobblerStatsWindow::FooScrobblerStatsWindow(QWidget* parent)
     QObject::connect(refresh, &QPushButton::clicked, this,
                      [this]
                      {
-                         lastfmStatsClear();
+                         m_stats.clear();
                          m_fitPending = true;
                          reload();
                      });
@@ -192,20 +195,20 @@ void FooScrobblerStatsWindow::reload()
 
     QStringList titles;
     for (int i{0}; i < kColumns; ++i)
-        titles << QString::fromUtf8(LASTFM_STATS_TABS[tab][i + 1]);
+        titles << QString::fromUtf8(STATS_TABS[tab][i + 1]);
     m_table->setHeaderLabels(titles);
     m_table->headerItem()->setTextAlignment(0, Qt::AlignRight | Qt::AlignVCenter);
     m_table->headerItem()->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
 
     QPointer<FooScrobblerStatsWindow> self{this};
-    m_rows = lastfmStatsRows(tab, period,
-                             [self]
-                             {
-                                 if (!self)
-                                     return;
-                                 self->m_fitPending = true;
-                                 self->reload();
-                             });
+    m_rows = m_stats.rows(tab, period,
+                          [self]
+                          {
+                              if (!self)
+                                  return;
+                              self->m_fitPending = true;
+                              self->reload();
+                          });
 
     const QColor linkColor = palette().color(QPalette::Link);
 
@@ -327,7 +330,7 @@ void FooScrobblerStatsWindow::changeEvent(QEvent* event)
 
 void FooScrobblerStatsWindow::closeEvent(QCloseEvent* event)
 {
-    lastfmStatsClear();
+    m_stats.clear();
     QWidget::closeEvent(event);
 }
 
@@ -344,26 +347,33 @@ void FooScrobblerStatsWindow::onClicked(QTreeWidgetItem* item)
 
 namespace
 {
-QPointer<FooScrobblerStatsWindow>& statsWindow()
+std::map<std::string, QPointer<FooScrobblerStatsWindow>>& statsWindows()
 {
-    static QPointer<FooScrobblerStatsWindow> window;
-    return window;
+    static std::map<std::string, QPointer<FooScrobblerStatsWindow>> windows;
+    return windows;
 }
 }
 
 void destroyStatsWindow()
 {
-    delete statsWindow().data();
+    for (auto& [name, window] : statsWindows())
+        delete window.data();
 }
 }
 
-void lastfmShowStatsWindow()
+void showStatsWindow(ScrobbleStats& stats)
 {
-    auto& window = FooScrobbler::statsWindow();
+    auto& window = FooScrobbler::statsWindows()[stats.name];
     if (!window)
-        window = new FooScrobbler::FooScrobblerStatsWindow(FooScrobbler::mainWindow());
+    {
+        window = new FooScrobbler::FooScrobblerStatsWindow(stats, FooScrobbler::mainWindow());
+        const int step = window->style()->pixelMetric(QStyle::PM_TitleBarHeight);
+        for (const auto& [name, other] : FooScrobbler::statsWindows())
+            if (other && other != window)
+                window->move(other->pos() + QPoint{step, step});
+    }
 
-    lastfmStatsClear();
+    stats.clear();
     window->show();
     window->raise();
     window->activateWindow();

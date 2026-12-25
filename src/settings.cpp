@@ -201,11 +201,10 @@ void setDynamicSourcesMode(int value)
     X(excludedTitlesPatternList, setExcludedTitlesPatternList, kExcludeTitles, "")                                     \
     X(excludedAlbumsPatternList, setExcludedAlbumsPatternList, kExcludeAlbums, "")                                     \
     X(excludedTitleFormatExpression, setExcludedTitleFormatExpression, kExcludeTf, "")                                 \
-    X(excludedGenreTemplateValueList, setExcludedGenreTemplateValueList, kExcludeTemplateGenre, "Podcast")             \
-    X(excludedMediaKindTemplateValueList, setExcludedMediaKindTemplateValueList, kExcludeTemplateMediaKind,            \
-      "Audiobook")                                                                                                     \
-    X(excludedPathTemplateValueList, setExcludedPathTemplateValueList, kExcludeTemplatePath, ".mpc; /other/")          \
-    X(excludedCommentTemplateValueList, setExcludedCommentTemplateValueList, kExcludeTemplateComment, "Interview")
+    X(excludedGenreTemplateValueList, setExcludedGenreTemplateValueList, kExcludeTemplateGenre, "")                    \
+    X(excludedMediaKindTemplateValueList, setExcludedMediaKindTemplateValueList, kExcludeTemplateMediaKind, "")        \
+    X(excludedPathTemplateValueList, setExcludedPathTemplateValueList, kExcludeTemplatePath, "")                       \
+    X(excludedCommentTemplateValueList, setExcludedCommentTemplateValueList, kExcludeTemplateComment, "")
 
 #define DEFINE_STRING_SETTING(getter, setter, key, defaultValue)                                                       \
     std::string getter()                                                                                               \
@@ -236,38 +235,29 @@ void setTreatVariousArtistsAsEmpty(bool enabled)
 } // namespace foo_scrobbler::settings
 
 static cfg_bool cfgScrobblingPaused("Suspended", false);
+static cfg_int cfgPausedServices("PausedServices", -1);
 static std::mutex pauseMutex;
 
-bool scrobblingIsPaused()
+static int pausedServicesLocked()
+{
+    const int services = static_cast<int>(cfgPausedServices.get());
+    return services >= 0 ? services : cfgScrobblingPaused.get() ? 3 : 0;
+}
+
+bool scrobblingIsPaused(ScrobbleService service)
 {
     std::lock_guard<std::mutex> lock(pauseMutex);
-    return cfgScrobblingPaused.get();
+    return pausedServicesLocked() & static_cast<int>(service);
 }
 
-void scrobblingResume()
+void scrobblingSetPaused(ScrobbleService service, bool paused)
 {
-    FS_DEBUG("Clearing suspend state.");
-
     {
         std::lock_guard<std::mutex> lock(pauseMutex);
-        cfgScrobblingPaused.set(false);
+        const int bit = static_cast<int>(service);
+        cfgPausedServices.set(paused ? pausedServicesLocked() | bit : pausedServicesLocked() & ~bit);
     }
 
-    pfc::string_formatter f;
-    f << "Suspended=" << (scrobblingIsPaused() ? "yes" : "no");
-    FS_INFO(f.c_str());
-}
-
-void scrobblingPause()
-{
-    FS_DEBUG("Suspending current user.");
-
-    {
-        std::lock_guard<std::mutex> lock(pauseMutex);
-        cfgScrobblingPaused.set(true);
-    }
-
-    pfc::string_formatter f;
-    f << "Suspended=" << (scrobblingIsPaused() ? "yes" : "no");
-    FS_INFO(f.c_str());
+    FS_INFO((service == ScrobbleService::Lastfm ? "Last.fm" : "ListenBrainz")
+            << " suspended=" << (paused ? "yes" : "no"));
 }

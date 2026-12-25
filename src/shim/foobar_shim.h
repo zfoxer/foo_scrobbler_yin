@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -29,8 +30,11 @@
 
 using t_size = std::size_t;
 using t_uint32 = std::uint32_t;
+using t_uint64 = std::uint64_t;
 
 Q_DECLARE_LOGGING_CATEGORY(fooScrobblerLog)
+
+class QFile;
 
 namespace Fooyin
 {
@@ -115,6 +119,11 @@ class string8
     [[nodiscard]] bool is_empty() const noexcept
     {
         return m_str.empty();
+    }
+
+    [[nodiscard]] bool contains(const char* str) const
+    {
+        return str && m_str.find(str) != std::string::npos;
     }
 
     void reset() noexcept
@@ -428,6 +437,22 @@ namespace pfc
 pfc::string8 format_hexdump_lowercase(const void* data, std::size_t size, const char* separator);
 
 std::size_t utf8_decode_char(const char* input, unsigned& out, std::size_t available);
+
+int stricmp_ascii(const char* lhs, const char* rhs);
+
+class string_extension
+{
+  public:
+    explicit string_extension(const char* path);
+
+    operator const char*() const noexcept
+    {
+        return m_extension.c_str();
+    }
+
+  private:
+    std::string m_extension;
+};
 } // namespace pfc
 
 class abort_callback
@@ -552,12 +577,34 @@ template <typename T> class service_ptr_t
     std::shared_ptr<T> m_ptr;
 };
 
+class http_reply
+{
+  public:
+    using ptr = service_ptr_t<http_reply>;
+
+    explicit http_reply(std::string status) : m_status{std::move(status)}
+    {
+    }
+
+    void get_status(pfc::string8& out) const
+    {
+        out = m_status.c_str();
+    }
+
+  private:
+    std::string m_status;
+};
+
 class file
 {
   public:
     using ptr = service_ptr_t<file>;
 
-    explicit file(QByteArray body) : m_body{std::move(body)}
+    explicit file(QByteArray body, std::string status = {}) : m_body{std::move(body)}, m_status{std::move(status)}
+    {
+    }
+
+    explicit file(std::shared_ptr<QFile> device) : m_device{std::move(device)}
     {
     }
 
@@ -568,9 +615,24 @@ class file
 
     void read_string_raw(pfc::string8& out, const abort_callback&);
 
+    bool service_query_t(http_reply::ptr& out) const;
+
+    void read_object(void* buffer, t_size bytes, const abort_callback&);
+    void seek(t_uint64 position, const abort_callback&);
+
   private:
     QByteArray m_body;
+    std::string m_status;
+    std::shared_ptr<QFile> m_device;
     bool m_consumed{false};
+};
+
+using file_ptr = file::ptr;
+
+class filesystem
+{
+  public:
+    static void g_open_read(file_ptr& out, const char* path, const abort_callback&);
 };
 
 class http_request

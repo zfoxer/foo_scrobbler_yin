@@ -405,8 +405,15 @@ QWidget* FooScrobblerSettingsPageWidget::createExclusionsTab()
     form->addRow(tr("Artists:"), m_excludeArtists);
     form->addRow(tr("Titles:"), m_excludeTitles);
     form->addRow(tr("Albums:"), m_excludeAlbums);
-    form->addRow(tr("FooScript:"), m_excludeTf);
     layout->addLayout(form);
+
+    layout->addWidget(makeHeader(tr("FooScript"), tab));
+    auto* expressionLabel = new QLabel(tr("Expression:"), tab);
+    auto* expressionForm = makeForm();
+    expressionForm->addRow(expressionLabel, m_excludeTf);
+    layout->addLayout(expressionForm);
+    for (auto* field : {m_excludeArtists, m_excludeTitles, m_excludeAlbums})
+        form->labelForField(field)->setMinimumWidth(expressionLabel->sizeHint().width());
 
     layout->addWidget(makeHeader(tr("FooScript Templates"), tab));
     auto* templateForm = makeForm();

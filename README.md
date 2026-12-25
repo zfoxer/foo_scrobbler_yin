@@ -3,7 +3,7 @@
 A Last.fm and ListenBrainz scrobbler plugin for [fooyin](https://github.com/fooyin/fooyin), ported from
 [Foo Scrobbler](https://github.com/zfoxer/foo_scrobbler_mac) for foobar2000.
 
-Version 2.5.0 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
+Version 2.5.3 — © 2026 Konstantinos Kyriakopoulos — MIT licensed ([LICENSE](LICENSE)).
 
 This plugin links against fooyin, which is GPL-3.0; binaries built from this source are
 therefore subject to the GPL-3.0 when distributed.
@@ -22,7 +22,7 @@ Both describe the macOS build, but the scrobbling logic is the same code.
 - Accurate Now Playing handling, aligned with the Last.fm Scrobbling 2.0 API
 - Batch submission, per-scrobble backoff, rate-limit cooldown and daily budget
 - Radio stream and dynamic source support
-- ListenBrainz scrobbling and Last.fm statistics
+- ListenBrainz scrobbling, and Last.fm and ListenBrainz statistics
 - Exclusion filtering by regular expression or FooScript expression
 - Configurable console logging
 
@@ -85,7 +85,7 @@ needed.
 ## Usage
 
 Restart fooyin. **Foo Scrobbler** appears in the plugin list. Once authenticated, it adds a
-**Scrobbling** entry with **Pause scrobbling** and **Last.fm Statistics** to the Playback menu.
+**Scrobbling** entry to the Playback menu, with a pause and a statistics item for each signed-in service.
 
 1. Settings → Integrations → Foo Scrobbler → Services → **Authenticate**. A browser window
    opens; allow access to your Last.fm account there. This is needed only once.
@@ -139,6 +139,14 @@ calls the API.
 <summary><strong>Expand</strong></summary>
 
 <pre>
+2.5.3    2026-12-29
+Extend the Last.fm stats with more metrics.
+Add ListenBrainz stats support via the Playback menu -> Scrobbling -> ListenBrainz Statistics.
+Submit the remaining MusicBrainz IDs to ListenBrainz.
+Read the UFID tag in MP3 files when needed.
+Pause scrobbling separately for each service via the Playback menu.
+Move the FooScript exclusion text field to its own section.
+
 2.5.0    2026-12-09
 Add Last.fm stats support via the Playback menu -> Scrobbling -> Last.fm Statistics.
 Add ListenBrainz scrobbling support.

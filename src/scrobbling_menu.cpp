@@ -6,16 +6,18 @@
 //
 
 #include "scrobbling_menu.h"
-#include "lastfm_state.h"
 #include "settings.h"
 #include "lastfm_stats.h"
+#include "listenbrainz_stats.h"
 #include "scrobbling.h"
 
 #include <foobar2000/SDK/foobar2000.h>
 
 static constexpr const char* kScrobblingMenuGroup = "LastfmMenu";
-static constexpr const char* kScrobblingSuspend = "Suspend";
+static constexpr const char* kLastfmSuspend = "Suspend";
+static constexpr const char* kListenBrainzSuspend = "ListenBrainzSuspend";
 static constexpr const char* kLastfmStats = "Statistics";
+static constexpr const char* kListenBrainzStats = "ListenBrainzStatistics";
 
 namespace
 {
@@ -23,6 +25,18 @@ namespace
 static bool playbackMenuVisible()
 {
     return foo_scrobbler::settings::showPlaybackMenu() && scrobblingAnyAuthenticated();
+}
+
+static ScrobbleStats& statsFor(t_uint32 index)
+{
+    return index == ScrobblingMenu::CMD_LASTFM_SUSPEND || index == ScrobblingMenu::CMD_LASTFM_STATS
+               ? lastfmStats()
+               : listenbrainzStats();
+}
+
+static ScrobbleService serviceFor(t_uint32 index)
+{
+    return index == ScrobblingMenu::CMD_LASTFM_SUSPEND ? ScrobbleService::Lastfm : ScrobbleService::ListenBrainz;
 }
 
 class ScrobblingMenuGroup : public mainmenu_group_popup_v2
@@ -62,10 +76,14 @@ const char* ScrobblingMenu::get_command(t_uint32 index)
 {
     switch (index)
     {
-    case CMD_SUSPEND:
-        return kScrobblingSuspend;
-    case CMD_STATS:
+    case CMD_LASTFM_SUSPEND:
+        return kLastfmSuspend;
+    case CMD_LISTENBRAINZ_SUSPEND:
+        return kListenBrainzSuspend;
+    case CMD_LASTFM_STATS:
         return kLastfmStats;
+    case CMD_LISTENBRAINZ_STATS:
+        return kListenBrainzStats;
     default:
         uBugCheck();
     }
@@ -75,11 +93,14 @@ void ScrobblingMenu::get_name(t_uint32 index, pfc::string_base& out)
 {
     switch (index)
     {
-    case CMD_SUSPEND:
-        out = scrobblingIsPaused() ? "Resume scrobbling" : "Pause scrobbling";
+    case CMD_LASTFM_SUSPEND:
+    case CMD_LISTENBRAINZ_SUSPEND:
+        out = ((scrobblingIsPaused(serviceFor(index)) ? "Resume " : "Pause ") + statsFor(index).name + " scrobbling")
+                  .c_str();
         break;
-    case CMD_STATS:
-        out = "Last.fm Statistics";
+    case CMD_LASTFM_STATS:
+    case CMD_LISTENBRAINZ_STATS:
+        out = (statsFor(index).name + " Statistics").c_str();
         break;
     default:
         uBugCheck();
@@ -90,11 +111,13 @@ bool ScrobblingMenu::get_description(t_uint32 index, pfc::string_base& out)
 {
     switch (index)
     {
-    case CMD_SUSPEND:
-        out = "Pause scrobbling to all services.";
+    case CMD_LASTFM_SUSPEND:
+    case CMD_LISTENBRAINZ_SUSPEND:
+        out = ("Pause scrobbling to " + statsFor(index).name + ".").c_str();
         return true;
-    case CMD_STATS:
-        out = "Show Last.fm statistics.";
+    case CMD_LASTFM_STATS:
+    case CMD_LISTENBRAINZ_STATS:
+        out = ("Show " + statsFor(index).name + " statistics.").c_str();
         return true;
     default:
         return false;
@@ -114,24 +137,26 @@ t_uint32 ScrobblingMenu::get_sort_priority()
 bool ScrobblingMenu::get_display(t_uint32 index, pfc::string_base& text, uint32_t& flags)
 {
     flags = 0;
-    if (!playbackMenuVisible())
+    if (!playbackMenuVisible() || statsFor(index).user().empty())
         return false;
 
     get_name(index, text);
-    if (index == CMD_STATS && !lastfmIsAuthenticated())
-        flags = flag_disabled;
     return true;
 }
 
 void ScrobblingMenu::execute(t_uint32 index, ctx_t)
 {
+    if (statsFor(index).user().empty())
+        return;
+
     switch (index)
     {
-    case CMD_SUSPEND:
+    case CMD_LASTFM_SUSPEND:
+    case CMD_LISTENBRAINZ_SUSPEND:
     {
-        if (scrobblingIsPaused())
+        if (scrobblingIsPaused(serviceFor(index)))
         {
-            scrobblingResume();
+            scrobblingSetPaused(serviceFor(index), false);
 
             // The tracker notices the resume on its next playback tick and re-sends
             // Now Playing for the current track (NP-only path).
@@ -141,12 +166,13 @@ void ScrobblingMenu::execute(t_uint32 index, ctx_t)
         }
         else
         {
-            scrobblingPause();
+            scrobblingSetPaused(serviceFor(index), true);
         }
         break;
     }
-    case CMD_STATS:
-        lastfmShowStatsWindow();
+    case CMD_LASTFM_STATS:
+    case CMD_LISTENBRAINZ_STATS:
+        showStatsWindow(statsFor(index));
         break;
 
     default:

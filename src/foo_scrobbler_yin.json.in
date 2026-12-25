@@ -1,6 +1,6 @@
 {
     "Name" : "Foo Scrobbler",
-    "Version" : "2.5.0",
+    "Version" : "2.5.3",
     "Author" : "Konstantinos Kyriakopoulos",
     "Copyright" : "Copyright © 2025-2026, Konstantinos Kyriakopoulos",
     "License" : [ "Released under the MIT License.",
@@ -10,6 +10,6 @@
                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED."
                 ],
     "Category" : "Online Services",
-    "Description" : "Last.fm scrobbling with rule-based submission, offline caching and script-driven filtering",
+    "Description" : "Last.fm and ListenBrainz scrobbling with rule-based submission, offline caching and script-driven filtering",
     "Url" : "https://github.com/zfoxer/foo_scrobbler_yin"
 }

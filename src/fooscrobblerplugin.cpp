@@ -165,7 +165,9 @@ void FooScrobblerPlugin::handleTrackUpdated(const Fooyin::Track& track)
 {
     m_currentHandle = metadb_handle_ptr{std::make_shared<metadb_handle>(track)};
 
-    if (track.isRemote())
+    const QString path = track.filepath();
+    if (path.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive) ||
+        path.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive))
     {
         file_info_impl info;
         m_currentHandle->get_info(info);
