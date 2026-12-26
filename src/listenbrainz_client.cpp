@@ -160,7 +160,7 @@ std::string listenJson(const TrackInfo& track, std::time_t listenedAt)
     if (durationMs > 0)
         json += "\"duration_ms\":" + std::to_string(durationMs) + ",";
 
-    return json + "\"media_player\":\"foobar2000\",\"submission_client\":\"" FOOSCROBBLER_NAME
+    return json + "\"media_player\":\"fooyin\",\"submission_client\":\"" FOOSCROBBLER_NAME
                   "\",\"submission_client_version\":\"" FOOSCROBBLER_VERSION "\"}}}";
 }
 
