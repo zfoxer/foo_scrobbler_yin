@@ -94,3 +94,4 @@ sdk/**/build/
 sdk/**/build_universal/
 
 src/generated/
+/tests/
